@@ -1,0 +1,15 @@
+{
+  "name": "Bookmarks",
+  "identifier": "io.github.eftegarie.iina-bookmarks",
+  "version": "1.0.0",
+  "description": "Press B to bookmark the current position. Bookmarks are listed with thumbnails in the sidebar and saved per video.",
+  "author": {
+    "name": "Amin Eftegarie",
+    "email": "amineftegarie@gmail.com"
+  },
+  "entry": "main.js",
+  "sidebarTab": {
+    "name": "Bookmarks"
+  },
+  "permissions": ["show-osd", "file-system"]
+}

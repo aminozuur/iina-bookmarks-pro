@@ -1,0 +1,120 @@
+const { core, event, mpv, sidebar, menu, file, utils, console } = iina;
+
+const THUMB_SIZE = 160; // max thumbnail dimension in px
+
+let bookmarks = [];
+let storePath = null;
+let fileChapters = []; // the video's own chapters, kept so bookmarks are added alongside them
+
+// FNV-1a: turns a file path/URL into a short, filesystem-safe key.
+function hash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function formatTime(sec) {
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+function render() {
+  sidebar.postMessage("bookmarks", bookmarks);
+}
+
+function save() {
+  if (storePath) file.write(storePath, JSON.stringify(bookmarks));
+}
+
+// Expose bookmarks to mpv as chapters, so IINA draws them as ticks on the seek bar.
+// IINA only reads chapters when a file loads, so new ticks show up the next time it opens.
+function syncChapters() {
+  const marks = bookmarks.map((b) => ({ title: `Bookmark ${formatTime(b.time)}`, time: b.time }));
+  const chapters = fileChapters.concat(marks).sort((a, b) => a.time - b.time);
+  // IINA never draws a tick for the first chapter, so make sure one starts at 0.
+  if (chapters.length && chapters[0].time > 0) chapters.unshift({ title: "Start", time: 0 });
+  try {
+    mpv.set("chapter-list", chapters);
+  } catch (e) {
+    console.log(`Bookmarks: could not set chapters: ${e}`);
+  }
+}
+
+function load(url) {
+  storePath = url ? `@data/${hash(url)}.json` : null;
+  bookmarks = [];
+  if (storePath && file.exists(storePath)) {
+    try {
+      bookmarks = JSON.parse(file.read(storePath)) || [];
+    } catch (e) {
+      console.log(`Bookmarks: could not parse ${storePath}: ${e}`);
+    }
+  }
+  fileChapters = mpv.getNative("chapter-list") || [];
+  if (bookmarks.length) syncChapters();
+  render();
+}
+
+// Grab the current frame with mpv, shrink it with sips and return it as a data URI.
+async function captureThumbnail() {
+  const shot = utils.resolvePath("@tmp/bookmark-shot.jpg");
+  const thumb = utils.resolvePath("@tmp/bookmark-thumb.jpg");
+  try {
+    mpv.command("screenshot-to-file", [shot, "video"]);
+    const resized = await utils.exec("/usr/bin/sips", [
+      "-Z", String(THUMB_SIZE), "-s", "format", "jpeg", "-s", "formatOptions", "60",
+      shot, "--out", thumb,
+    ]);
+    if (resized.status !== 0) return null;
+    const encoded = await utils.exec("/usr/bin/base64", ["-i", thumb]);
+    if (encoded.status !== 0) return null;
+    return "data:image/jpeg;base64," + encoded.stdout.replace(/\s/g, "");
+  } catch (e) {
+    console.log(`Bookmarks: thumbnail failed: ${e}`);
+    return null;
+  }
+}
+
+async function addBookmark() {
+  const path = storePath;
+  const time = core.status.position;
+  if (!path || time == null) return;
+
+  const thumb = await captureThumbnail();
+  if (path !== storePath) return; // video changed while capturing
+
+  bookmarks.push({ id: Date.now(), time, thumb });
+  bookmarks.sort((a, b) => a.time - b.time);
+  save();
+  syncChapters();
+  render();
+  core.osd(`Bookmark added at ${formatTime(time)}`);
+}
+
+function removeBookmark(id) {
+  bookmarks = bookmarks.filter((b) => b.id !== id);
+  save();
+  syncChapters();
+  render();
+}
+
+menu.addItem(menu.item("Add Bookmark", addBookmark, { keyBinding: "b" }));
+menu.addItem(menu.item("Show Bookmarks", () => sidebar.show(), { keyBinding: "Shift+b" }));
+
+event.on("iina.window-loaded", () => sidebar.loadFile("sidebar.html"));
+// Load during mpv's preload step, before IINA reads the chapter list for the seek bar.
+// The key matches IINA's core.status.url ("file://" + path for local files).
+mpv.addHook("on_preloaded", 50, () => {
+  const path = mpv.getString("path");
+  load(path && (path.includes("://") ? path : `file://${path}`));
+});
+
+sidebar.onMessage("ready", render);
+sidebar.onMessage("seek", ({ time }) => core.seekTo(time));
+sidebar.onMessage("remove", ({ id }) => removeBookmark(id));
