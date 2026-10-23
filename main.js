@@ -113,7 +113,7 @@ async function addBookmark() {
   syncChapters();
   render();
   flashStrip(time);
-  core.osd(`Bookmark added at ${formatTime(time)}`);
+  overlay.postMessage("added", { thumb, label: `Bookmarked ${formatTime(time)}` });
 }
 
 function removeBookmark(id) {

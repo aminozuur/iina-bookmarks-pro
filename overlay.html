@@ -50,6 +50,33 @@
     }
     .mark.new { animation: pop 0.6s ease-out; }
     @keyframes pop { from { transform: scale(2.2); } to { transform: scale(1); } }
+    #card {
+      position: absolute;
+      top: 48px; /* below IINA's title bar */
+      right: 16px;
+      width: 176px;
+      padding: 6px;
+      border-radius: 10px;
+      background: rgba(20, 20, 20, 0.6);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      color: #fff;
+      opacity: 0;
+      transform: translateX(12px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    #card.visible { opacity: 1; transform: none; }
+    #card img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.15);
+    }
+    #card img:not([src]) { visibility: hidden; }
+    #card-label { padding: 6px 2px 1px; font-weight: 500; }
+    #card-label::before { content: "●"; color: #ffcc00; margin-right: 6px; }
     #head {
       position: absolute;
       top: -3px;
@@ -62,6 +89,10 @@
   </style>
 </head>
 <body>
+  <div id="card">
+    <img id="card-thumb" alt="">
+    <div id="card-label"></div>
+  </div>
   <div id="strip">
     <span id="label"></span>
     <div id="track"><div id="head"></div></div>
@@ -92,7 +123,24 @@
       hideTimer = setTimeout(() => strip.classList.remove("visible"), 3000);
     }
 
+    // data: { thumb, label } — confirms which frame was just bookmarked.
+    const card = document.getElementById("card");
+    const cardThumb = document.getElementById("card-thumb");
+    const cardLabel = document.getElementById("card-label");
+    let cardTimer;
+
+    function added(data) {
+      if (data.thumb) cardThumb.src = data.thumb;
+      else cardThumb.removeAttribute("src");
+      cardLabel.textContent = data.label;
+
+      card.classList.add("visible");
+      clearTimeout(cardTimer);
+      cardTimer = setTimeout(() => card.classList.remove("visible"), 2500);
+    }
+
     iina.onMessage("show", show);
+    iina.onMessage("added", added);
   </script>
 </body>
 </html>
