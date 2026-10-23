@@ -2,6 +2,8 @@
 
 Press **B** during playback to bookmark the current position. Each bookmark has a small thumbnail. Press **Shift+B** (or choose **Plugin → Show Bookmarks**) to open the list in the Plugins sidebar: click a bookmark to jump to it, or hover and click ✕ to delete it.
 
+When you open a video that has bookmarks, a message says how many there are, and a thin strip over the video marks where each one is. The strip fades out after a few seconds. It also appears when you add or remove a bookmark, or press **Shift+B**.
+
 Bookmarks are also added to the video's chapter list, so they appear in IINA's Chapters panel. If you've turned on IINA's "Show chapter position in progress bar" setting, they also show as ticks on the seek bar. IINA only reads chapters when a file opens, so a bookmark added during playback shows there the next time you open that video.
 
 Bookmarks are saved for each video as JSON in the plugin's data folder, under a hash of the video's path or URL.
@@ -11,6 +13,7 @@ Bookmarks are saved for each video as JSON in the plugin's data folder, under a 
 - `Info.json`: plugin manifest (sidebar tab and permissions)
 - `main.js`: the shortcut, thumbnail capture, storage and seeking
 - `sidebar.html`: the sidebar list
+- `overlay.html`: the bookmark strip shown over the video
 
 Thumbnails are taken with mpv's `screenshot-to-file`, then resized and base64-encoded with the `sips` and `base64` tools that ship with macOS. Nothing else needs to be installed.
 

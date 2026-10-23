@@ -1,0 +1,98 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font: 12px -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #strip {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      bottom: 96px; /* sits above IINA's on-screen controller */
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-radius: 10px;
+      background: rgba(20, 20, 20, 0.6);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      color: #fff;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    #strip.visible { opacity: 1; }
+    #label { white-space: nowrap; font-weight: 500; }
+    #track {
+      position: relative;
+      flex: 1;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .mark {
+      position: absolute;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      margin: -4px 0 0 -4px;
+      border-radius: 50%;
+      background: #ffcc00;
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45);
+    }
+    .mark.new { animation: pop 0.6s ease-out; }
+    @keyframes pop { from { transform: scale(2.2); } to { transform: scale(1); } }
+    #head {
+      position: absolute;
+      top: -3px;
+      width: 2px;
+      height: 10px;
+      margin-left: -1px;
+      border-radius: 1px;
+      background: #fff;
+    }
+  </style>
+</head>
+<body>
+  <div id="strip">
+    <span id="label"></span>
+    <div id="track"><div id="head"></div></div>
+  </div>
+  <script>
+    const strip = document.getElementById("strip");
+    const track = document.getElementById("track");
+    const head = document.getElementById("head");
+    const label = document.getElementById("label");
+    let hideTimer;
+
+    const percent = (t, duration) => `${Math.min(100, Math.max(0, (t / duration) * 100))}%`;
+
+    // data: { times, duration, position, label, highlight }
+    function show(data) {
+      label.textContent = data.label;
+      track.querySelectorAll(".mark").forEach((m) => m.remove());
+      for (const t of data.times) {
+        const mark = document.createElement("div");
+        mark.className = t === data.highlight ? "mark new" : "mark";
+        mark.style.left = percent(t, data.duration);
+        track.append(mark);
+      }
+      head.style.left = percent(data.position, data.duration);
+
+      strip.classList.add("visible");
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => strip.classList.remove("visible"), 3000);
+    }
+
+    iina.onMessage("show", show);
+  </script>
+</body>
+</html>

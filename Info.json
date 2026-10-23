@@ -11,5 +11,5 @@
   "sidebarTab": {
     "name": "Bookmarks"
   },
-  "permissions": ["show-osd", "file-system"]
+  "permissions": ["show-osd", "file-system", "video-overlay"]
 }

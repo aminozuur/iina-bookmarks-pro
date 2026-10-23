@@ -1,4 +1,4 @@
-const { core, event, mpv, sidebar, menu, file, utils, console } = iina;
+const { core, event, mpv, sidebar, overlay, menu, file, utils, console } = iina;
 
 const THUMB_SIZE = 160; // max thumbnail dimension in px
 
@@ -26,6 +26,24 @@ function formatTime(sec) {
 
 function render() {
   sidebar.postMessage("bookmarks", bookmarks);
+}
+
+function countLabel() {
+  return bookmarks.length === 1 ? "1 bookmark" : `${bookmarks.length} bookmarks`;
+}
+
+// Briefly show the bookmark strip over the video (see overlay.html).
+function flashStrip(highlight) {
+  const duration = core.status.duration;
+  if (!bookmarks.length || !duration) return;
+  overlay.show(); // the page is transparent apart from the strip, which fades itself out
+  overlay.postMessage("show", {
+    times: bookmarks.map((b) => b.time),
+    duration,
+    position: core.status.position || 0,
+    label: countLabel(),
+    highlight,
+  });
 }
 
 function save() {
@@ -94,6 +112,7 @@ async function addBookmark() {
   save();
   syncChapters();
   render();
+  flashStrip(time);
   core.osd(`Bookmark added at ${formatTime(time)}`);
 }
 
@@ -102,12 +121,30 @@ function removeBookmark(id) {
   save();
   syncChapters();
   render();
+  flashStrip();
 }
 
 menu.addItem(menu.item("Add Bookmark", addBookmark, { keyBinding: "b" }));
-menu.addItem(menu.item("Show Bookmarks", () => sidebar.show(), { keyBinding: "Shift+b" }));
+menu.addItem(menu.item("Show Bookmarks", () => {
+  sidebar.show();
+  flashStrip();
+}, { keyBinding: "Shift+b" }));
 
-event.on("iina.window-loaded", () => sidebar.loadFile("sidebar.html"));
+event.on("iina.window-loaded", () => {
+  sidebar.loadFile("sidebar.html");
+  overlay.loadFile("overlay.html");
+});
+
+// Tell the user a video has bookmarks once it starts playing.
+// The delay keeps IINA's own file-open messages from covering ours.
+event.on("iina.file-loaded", () => {
+  if (!bookmarks.length) return;
+  setTimeout(() => {
+    core.osd(`${countLabel()} · Shift+B to view`);
+    flashStrip();
+  }, 1000);
+});
+
 // Load during mpv's preload step, before IINA reads the chapter list for the seek bar.
 // The key matches IINA's core.status.url ("file://" + path for local files).
 mpv.addHook("on_preloaded", 50, () => {
