@@ -303,7 +303,10 @@ function jumpBookmark(direction) {
 
 // ---- Library: every video's bookmarks, in a window of its own (library.html)
 
-let pendingSeek = null; // { key, time }: where to jump once a video opened from the library loads
+// A video opened from the library plays in a new IINA window, which runs its own copy of this
+// plugin. This note tells that copy where to jump once the video has loaded. (No .json
+// extension, so the library doesn't take it for a video's bookmarks.)
+const PENDING_SEEK = "@data/pending-seek";
 
 function libraryVideos() {
   return (file.list("@data/", {}) || [])
@@ -335,8 +338,23 @@ function openFromLibrary({ key, time }) {
   if (key === storePath) return core.seekTo(time);
   const { video } = readStore(key);
   if (!video?.path) return;
-  pendingSeek = { key, time };
-  core.open(video.path);
+  file.write(PENDING_SEEK, JSON.stringify({ key, time, at: Date.now() }));
+  // IINA's own link format opens it in a new window, leaving this one as it is
+  const link = `iina://open?url=${encodeURIComponent(video.path)}&new_window=1`;
+  utils.exec("/usr/bin/open", [link]).catch((e) => console.log(`Bookmarks: could not open: ${e}`));
+}
+
+// In the new window: jump if the note is for this video and was just written.
+function seekIfPending() {
+  if (!file.exists(PENDING_SEEK)) return;
+  try {
+    const { key, time, at } = JSON.parse(file.read(PENDING_SEEK));
+    if (key !== storePath || Date.now() - at > 15000) return;
+    file.delete(PENDING_SEEK);
+    core.seekTo(time);
+  } catch (e) {
+    console.log(`Bookmarks: could not read the pending jump: ${e}`);
+  }
 }
 
 // A video that moved since it was last opened: the chosen file must have the same fingerprint.
@@ -476,8 +494,7 @@ event.on("iina.window-main.changed", (focused) => {
 // Show a video's bookmarks for a few seconds once it starts playing.
 // The delay keeps IINA's own file-open messages from covering ours.
 event.on("iina.file-loaded", () => {
-  if (pendingSeek && pendingSeek.key === storePath) core.seekTo(pendingSeek.time); // from the library
-  pendingSeek = null;
+  seekIfPending(); // opened from the library
   if (!bookmarks.length) return;
   setTimeout(() => {
     if (bookmarks.length && !stackOpen) openStack(true);
