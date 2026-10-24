@@ -10,6 +10,26 @@
       background: transparent;
       font: 12px -apple-system, BlinkMacSystemFont, sans-serif;
     }
+    /* the current frame, shown over the video while main.js steps ahead to capture a preview */
+    #freeze {
+      position: absolute;
+      inset: 0;
+      background: #000 center / contain no-repeat; /* letterboxed like the video itself */
+      opacity: 0;
+      transition: opacity 0.15s;
+      pointer-events: none;
+    }
+    #freeze.on { opacity: 1; transition: none; }
+    #freeze span {
+      position: absolute;
+      top: 48px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px 10px;
+      border-radius: 10px;
+      background: rgba(20, 20, 20, 0.6);
+      color: #fff;
+    }
     #strip {
       position: absolute;
       left: 24px;
@@ -193,6 +213,7 @@
   </style>
 </head>
 <body>
+  <div id="freeze"><span>Saving bookmark…</span></div>
   <div id="stack-wrap">
     <div id="stack" data-clickable></div>
     <div id="more" data-clickable title="More bookmarks">
@@ -360,6 +381,13 @@
       e.preventDefault();
       stack.scrollTop += e.deltaY;
     }, { passive: false });
+
+    // data: { image } — a data URI to cover the video with, or null to uncover it.
+    const freeze = document.getElementById("freeze");
+    iina.onMessage("freeze", ({ image }) => {
+      if (image) freeze.style.backgroundImage = `url("${image}")`;
+      freeze.classList.toggle("on", !!image);
+    });
 
     iina.onMessage("show", show);
     iina.onMessage("added", added);

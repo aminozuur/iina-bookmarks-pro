@@ -4,6 +4,7 @@ const THUMB_SIZE = 480; // max thumbnail dimension in px; sharp even when the st
 const PREVIEW_SIZE = 320; // hover-preview frames are smaller to keep storage low
 const PREVIEW_FRAMES = 10;
 const PREVIEW_STEP = 0.5; // seconds of video between preview frames, so a preview covers 5s
+const FREEZE_SIZE = 1920; // the still shown over the video while preview frames are captured
 
 let bookmarks = [];
 let storePath = null;
@@ -11,8 +12,7 @@ let fileChapters = []; // the video's own chapters, kept so bookmarks are added 
 let stackOpen = false; // the Shift+B thumbnail stack
 let stackPeek = false; // opened automatically with the video; closes itself unless hovered
 let overlayListening = false;
-let capturingPreview = false;
-let previewDirty = false; // preview frames captured but not yet saved
+let capturing = false; // a bookmark's frames are being captured
 
 // FNV-1a: turns a file path/URL into a short, filesystem-safe key.
 function hash(str) {
@@ -119,8 +119,6 @@ function syncChapters() {
 }
 
 function load(url) {
-  if (previewDirty) save(); // keep frames captured for the previous video
-  previewDirty = false;
   storePath = url ? `@data/${hash(url)}.json` : null;
   bookmarks = [];
   if (storePath && file.exists(storePath)) {
@@ -137,13 +135,20 @@ function load(url) {
   render();
 }
 
-// Grab the current frame with mpv, shrink it with sips and return it as a data URI.
-// `name` keeps temp files apart, so a thumbnail and a preview frame can be captured at once.
-async function captureFrame(size, name) {
-  const shot = utils.resolvePath(`@tmp/${name}-shot.jpg`);
-  const small = utils.resolvePath(`@tmp/${name}.jpg`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Save the frame mpv is showing, at full size, and return the file's path.
+function grab(name) {
+  const shot = utils.resolvePath(`@tmp/${name}.jpg`);
+  mpv.command("screenshot-to-file", [shot, "video"]);
+  return shot;
+}
+
+// Shrink a grabbed frame with sips and return it as a data URI.
+// `name` keeps temp files apart, so several frames can be shrunk at once.
+async function shrink(shot, size, name) {
+  const small = utils.resolvePath(`@tmp/${name}-small.jpg`);
   try {
-    mpv.command("screenshot-to-file", [shot, "video"]);
     const resized = await utils.exec("/usr/bin/sips", [
       "-Z", String(size), "-s", "format", "jpeg", "-s", "formatOptions", "60",
       shot, "--out", small,
@@ -158,50 +163,70 @@ async function captureFrame(size, name) {
   }
 }
 
-// While the video plays through the 5 seconds after a bookmark, grab one small frame per
-// half second. Hovering the bookmark in the stack plays them back (see overlay.html).
-// This also fills in previews for older bookmarks whenever playback passes them.
-async function capturePreviewFrame() {
-  if (capturingPreview || !storePath || core.status.paused) return;
-  const pos = core.status.position;
-  if (pos == null) return;
-  const b = bookmarks.find((b) => pos >= b.time && pos < b.time + PREVIEW_FRAMES * PREVIEW_STEP);
-  const slot = b ? Math.floor((pos - b.time) / PREVIEW_STEP) : -1;
-  if (!b || (b.frames && b.frames[slot])) {
-    // outside any preview window: write what was captured in one go, not frame by frame
-    if (previewDirty) {
-      previewDirty = false;
-      save();
-      render();
-    }
-    return;
+// Seek exactly and wait until mpv has decoded the frame there. IINA has no seek-done
+// event for plugins, so poll mpv's own state.
+async function seekExact(time) {
+  mpv.command("seek", [String(time), "absolute+exact"]);
+  for (let waited = 0; waited < 3000; waited += 20) {
+    await sleep(20);
+    if (!mpv.getFlag("seeking") && Math.abs(mpv.getNumber("time-pos") - time) < 0.1) return true;
   }
+  return false;
+}
 
-  capturingPreview = true;
-  const path = storePath;
-  const frame = await captureFrame(PREVIEW_SIZE, "preview");
-  capturingPreview = false;
-  if (!frame || path !== storePath || !bookmarks.includes(b)) return;
-  b.frames = b.frames || [];
-  b.frames[slot] = frame;
-  previewDirty = true;
+// Grab the frames for the 5 seconds after `time` by stepping through them, then return
+// to `time`. The caller pauses playback and covers the video while this runs.
+async function grabAhead(time) {
+  const duration = core.status.duration || Infinity;
+  const shots = [];
+  for (let i = 1; i < PREVIEW_FRAMES; i++) {
+    const t = time + i * PREVIEW_STEP;
+    if (t > duration - 0.1 || !(await seekExact(t))) break;
+    shots.push(grab(`preview-${i}`));
+  }
+  await seekExact(time);
+  return shots;
 }
 
 async function addBookmark() {
   const path = storePath;
   const time = core.status.position;
-  if (!path || time == null) return;
+  if (!path || time == null || capturing) return;
+  capturing = true;
+  const wasPaused = core.status.paused;
 
-  const thumb = await captureFrame(THUMB_SIZE, "thumb");
-  if (path !== storePath) return; // video changed while capturing
+  try {
+    mpv.set("pause", true);
+    const shot = grab("bookmark");
+    let shots = [shot];
 
-  bookmarks.push({ id: Date.now(), time, thumb });
-  bookmarks.sort((a, b) => a.time - b.time);
-  save();
-  syncChapters();
-  render();
-  flashStrip(time);
-  overlay.postMessage("added", { thumb, label: `Bookmarked ${formatTime(time)}` });
+    // Cover the video with the current frame, so stepping ahead for the preview is invisible.
+    try {
+      overlay.show();
+      overlay.postMessage("freeze", { image: await shrink(shot, FREEZE_SIZE, "freeze") });
+      await sleep(50);
+      shots = shots.concat(await grabAhead(time));
+    } finally {
+      overlay.postMessage("freeze", { image: null });
+      if (!wasPaused) mpv.set("pause", false);
+    }
+
+    const [thumb, ...frames] = await Promise.all([
+      shrink(shot, THUMB_SIZE, "thumb"),
+      ...shots.map((s, i) => shrink(s, PREVIEW_SIZE, `frame-${i}`)),
+    ]);
+    if (path !== storePath) return; // video changed while capturing
+
+    bookmarks.push({ id: Date.now(), time, thumb, frames: frames.filter(Boolean) });
+    bookmarks.sort((a, b) => a.time - b.time);
+    save();
+    syncChapters();
+    render();
+    flashStrip(time);
+    overlay.postMessage("added", { thumb, label: `Bookmarked ${formatTime(time)}` });
+  } finally {
+    capturing = false;
+  }
 }
 
 function removeBookmark(id) {
@@ -239,9 +264,6 @@ event.on("iina.file-loaded", () => {
 
 // Load during mpv's preload step, before IINA reads the chapter list for the seek bar.
 mpv.addHook("on_preloaded", 50, loadPlaying);
-
-// Checked twice per frame step, so no half-second slot is skipped.
-setInterval(capturePreviewFrame, (PREVIEW_STEP * 1000) / 2);
 
 // "Reload All Plugins" reruns this script in a player whose window and video are already
 // open, so the events above won't fire again. Catch up on both here.
