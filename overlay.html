@@ -10,26 +10,6 @@
       background: transparent;
       font: 12px -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    /* the current frame, shown over the video while main.js steps ahead to capture a preview */
-    #freeze {
-      position: absolute;
-      inset: 0;
-      background: #000 center / contain no-repeat; /* letterboxed like the video itself */
-      opacity: 0;
-      transition: opacity 0.15s;
-      pointer-events: none;
-    }
-    #freeze.on { opacity: 1; transition: none; }
-    #freeze span {
-      position: absolute;
-      top: 48px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 4px 10px;
-      border-radius: 10px;
-      background: rgba(20, 20, 20, 0.6);
-      color: #fff;
-    }
     #strip {
       position: absolute;
       left: 24px;
@@ -169,6 +149,19 @@
       background: rgba(255, 255, 255, 0.15);
     }
     /* sits on the thumbnail's upper-left corner, mirroring the ✕ on the right */
+    /* the hover-preview clip, laid over the thumbnail once it's actually playing */
+    .item video {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      width: calc(100% - 12px);
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      border-radius: 6px;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .item video.playing { opacity: 1; }
     .item .time {
       position: absolute;
       top: 10px;
@@ -213,7 +206,6 @@
   </style>
 </head>
 <body>
-  <div id="freeze"><span>Saving bookmark…</span></div>
   <div id="stack-wrap">
     <div id="stack" data-clickable></div>
     <div id="more" data-clickable title="More bookmarks">
@@ -308,21 +300,34 @@
       if (peeking) closePeekIn(LEAVE_MS);
     });
 
-    // Hovering a card flips through the frames captured after its bookmark: a short, looping
-    // preview of the next 5 seconds, played at double speed.
-    const PREVIEW_MS = 250;
+    // Hovering a card plays its clip: the 5 seconds after the bookmark, silent and looping.
+    // Clips arrive as data URIs; a Blob URL is the dependable way to hand one to <video>.
+    let clipURLs = [];
 
-    function playOnHover(item, img, b) {
-      let timer;
+    function blobURL(dataURI) {
+      const [head, base64] = dataURI.split(",");
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: head.slice(5, head.indexOf(";")) }));
+      clipURLs.push(url);
+      return url;
+    }
+
+    function clipPlayer(item, clip) {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.addEventListener("playing", () => video.classList.add("playing"));
       item.addEventListener("mouseenter", () => {
-        let i = 0;
-        clearInterval(timer);
-        timer = setInterval(() => (img.src = b.frames[i++ % b.frames.length]), PREVIEW_MS);
+        if (!video.src) video.src = blobURL(clip); // decoded only once someone hovers
+        video.currentTime = 0;
+        video.play().catch(() => {});
       });
       item.addEventListener("mouseleave", () => {
-        clearInterval(timer);
-        img.src = b.thumb;
+        video.pause();
+        video.classList.remove("playing");
       });
+      return video;
     }
 
     function renderStack(data) {
@@ -335,6 +340,8 @@
         return;
       }
       const known = new Set(stackIds);
+      clipURLs.forEach((url) => URL.revokeObjectURL(url));
+      clipURLs = [];
       stack.replaceChildren();
       data.items.forEach((b, i) => {
         const item = document.createElement("div");
@@ -349,7 +356,6 @@
         if (b.thumb) {
           thumb.onload = updateMore; // card heights are only known once images load
           thumb.src = b.thumb;
-          if (b.frames.length > 1) playOnHover(item, thumb, b);
         } else {
           thumb.className = "blank";
         }
@@ -370,7 +376,9 @@
           iina.postMessage("remove", { id: b.id });
         };
 
-        item.append(thumb, time, remove);
+        item.append(thumb);
+        if (b.clip) item.append(clipPlayer(item, b.clip));
+        item.append(time, remove);
         stack.append(item);
       });
       stackIds = data.items.map((b) => b.id);
@@ -381,13 +389,6 @@
       e.preventDefault();
       stack.scrollTop += e.deltaY;
     }, { passive: false });
-
-    // data: { image } — a data URI to cover the video with, or null to uncover it.
-    const freeze = document.getElementById("freeze");
-    iina.onMessage("freeze", ({ image }) => {
-      if (image) freeze.style.backgroundImage = `url("${image}")`;
-      freeze.classList.toggle("on", !!image);
-    });
 
     iina.onMessage("show", show);
     iina.onMessage("added", added);

@@ -4,7 +4,7 @@ Press **B** during playback to bookmark the current position. A card in the uppe
 
 Press **Shift+B** (or choose **Plugin → Show Bookmarks**) to show all bookmarks as a stack of thumbnails in the upper-left corner. Click a thumbnail to jump to it, or hover and click ✕ to delete it. Press **Shift+B** again to hide the stack.
 
-Hovering a thumbnail plays a short preview of the 5 seconds after the bookmark. The plugin captures it when you press **B**: it briefly steps through those 5 seconds and returns, showing the current frame over the video meanwhile, so playback isn't visibly disturbed.
+If [ffmpeg](https://ffmpeg.org) is installed (for example with `brew install ffmpeg`), hovering a thumbnail plays a short, silent clip of the 5 seconds after the bookmark. ffmpeg cuts it straight from the video file in the background, so playback is never paused or touched. Bookmarks made before ffmpeg was installed get their clip the next time their video opens. Without ffmpeg, bookmarks just show their still thumbnail.
 
 When you open a video that has bookmarks, the thumbnail stack appears for a few seconds, and stays as long as the mouse is over it. A thin strip near the bottom of the video also marks where each bookmark is, then fades out. It also appears when you add or remove a bookmark, or press **Shift+B**.
 

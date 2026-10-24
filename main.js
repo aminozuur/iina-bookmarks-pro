@@ -1,18 +1,27 @@
 const { core, event, mpv, overlay, menu, file, utils, console } = iina;
 
 const THUMB_SIZE = 480; // max thumbnail dimension in px; sharp even when the stack is large
-const PREVIEW_SIZE = 320; // hover-preview frames are smaller to keep storage low
-const PREVIEW_FRAMES = 10;
-const PREVIEW_STEP = 0.5; // seconds of video between preview frames, so a preview covers 5s
-const FREEZE_SIZE = 1920; // the still shown over the video while preview frames are captured
+const CLIP_WIDTH = 320; // hover-preview clips are small to keep storage low
+const CLIP_SECONDS = 5;
+
+// Hover previews are short clips cut by ffmpeg straight from the video file, so playback is
+// never touched. ffmpeg isn't part of macOS or IINA; without it bookmarks just have a still.
+const FFMPEG = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg"]
+  .find((p) => utils.fileInPath(p));
+// Prefer x264 (smallest files); fall back to Apple's hardware encoder for builds without it.
+const ENCODERS = [
+  ["-c:v", "libx264", "-crf", "28", "-preset", "veryfast"],
+  ["-c:v", "h264_videotoolbox", "-b:v", "500k"],
+];
 
 let bookmarks = [];
 let storePath = null;
 let fileChapters = []; // the video's own chapters, kept so bookmarks are added alongside them
 let stackOpen = false; // the Shift+B thumbnail stack
 let stackPeek = false; // opened automatically with the video; closes itself unless hovered
+let videoFile = null; // local path of the playing video, for ffmpeg; null for streams
 let overlayListening = false;
-let capturing = false; // a bookmark's frames are being captured
+let makingClips = false;
 
 // FNV-1a: turns a file path/URL into a short, filesystem-safe key.
 function hash(str) {
@@ -42,7 +51,7 @@ function render() {
           id: b.id,
           time: b.time,
           thumb: b.thumb,
-          frames: (b.frames || []).filter(Boolean),
+          clip: b.clip || null,
           label: formatTime(b.time),
         }))
       : [],
@@ -124,6 +133,7 @@ function load(url) {
   if (storePath && file.exists(storePath)) {
     try {
       bookmarks = JSON.parse(file.read(storePath)) || [];
+      bookmarks.forEach((b) => delete b.frames); // flipbook previews from earlier versions
     } catch (e) {
       console.log(`Bookmarks: could not parse ${storePath}: ${e}`);
     }
@@ -135,98 +145,87 @@ function load(url) {
   render();
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// Save the frame mpv is showing, at full size, and return the file's path.
-function grab(name) {
-  const shot = utils.resolvePath(`@tmp/${name}.jpg`);
-  mpv.command("screenshot-to-file", [shot, "video"]);
-  return shot;
+async function toDataURI(path, type) {
+  const encoded = await utils.exec("/usr/bin/base64", ["-i", path]);
+  return encoded.status === 0 ? `data:${type};base64,${encoded.stdout.replace(/\s/g, "")}` : null;
 }
 
-// Shrink a grabbed frame with sips and return it as a data URI.
-// `name` keeps temp files apart, so several frames can be shrunk at once.
-async function shrink(shot, size, name) {
-  const small = utils.resolvePath(`@tmp/${name}-small.jpg`);
+// Grab the frame mpv is showing, shrink it with sips and return it as a data URI.
+async function captureThumbnail() {
+  const shot = utils.resolvePath("@tmp/bookmark-shot.jpg");
+  const thumb = utils.resolvePath("@tmp/bookmark-thumb.jpg");
   try {
+    mpv.command("screenshot-to-file", [shot, "video"]);
     const resized = await utils.exec("/usr/bin/sips", [
-      "-Z", String(size), "-s", "format", "jpeg", "-s", "formatOptions", "60",
-      shot, "--out", small,
+      "-Z", String(THUMB_SIZE), "-s", "format", "jpeg", "-s", "formatOptions", "60",
+      shot, "--out", thumb,
     ]);
-    if (resized.status !== 0) return null;
-    const encoded = await utils.exec("/usr/bin/base64", ["-i", small]);
-    if (encoded.status !== 0) return null;
-    return "data:image/jpeg;base64," + encoded.stdout.replace(/\s/g, "");
+    return resized.status === 0 ? await toDataURI(thumb, "image/jpeg") : null;
   } catch (e) {
-    console.log(`Bookmarks: frame capture failed: ${e}`);
+    console.log(`Bookmarks: thumbnail failed: ${e}`);
     return null;
   }
 }
 
-// Seek exactly and wait until mpv has decoded the frame there. IINA has no seek-done
-// event for plugins, so poll mpv's own state.
-async function seekExact(time) {
-  mpv.command("seek", [String(time), "absolute+exact"]);
-  for (let waited = 0; waited < 3000; waited += 20) {
-    await sleep(20);
-    if (!mpv.getFlag("seeking") && Math.abs(mpv.getNumber("time-pos") - time) < 0.1) return true;
+// Cut the CLIP_SECONDS after `time` out of `source` as a small, silent mp4 data URI.
+async function makeClip(source, time) {
+  const out = utils.resolvePath("@tmp/bookmark-clip.mp4");
+  for (const encoder of ENCODERS) {
+    try {
+      const done = await utils.exec(FFMPEG, [
+        "-v", "error", "-y", "-ss", String(time), "-i", source, "-t", String(CLIP_SECONDS),
+        "-an", "-vf", `scale=${CLIP_WIDTH}:-2`, "-pix_fmt", "yuv420p", ...encoder,
+        "-movflags", "+faststart", out,
+      ]);
+      if (done.status === 0) return await toDataURI(out, "video/mp4");
+    } catch (e) {
+      console.log(`Bookmarks: ffmpeg failed: ${e}`);
+    }
   }
-  return false;
+  return null;
 }
 
-// Grab the frames for the 5 seconds after `time` by stepping through them, then return
-// to `time`. The caller pauses playback and covers the video while this runs.
-async function grabAhead(time) {
-  const duration = core.status.duration || Infinity;
-  const shots = [];
-  for (let i = 1; i < PREVIEW_FRAMES; i++) {
-    const t = time + i * PREVIEW_STEP;
-    if (t > duration - 0.1 || !(await seekExact(t))) break;
-    shots.push(grab(`preview-${i}`));
+// Make clips, one at a time, for every bookmark of this video that lacks one. This also
+// upgrades bookmarks saved before clips existed, the next time their video opens.
+async function makeMissingClips() {
+  if (makingClips || !FFMPEG || !videoFile) return;
+  makingClips = true;
+  const path = storePath;
+  const source = videoFile;
+  const tried = new Set();
+  try {
+    let b;
+    while ((b = bookmarks.find((b) => !b.clip && !tried.has(b.id)))) {
+      tried.add(b.id);
+      const clip = await makeClip(source, b.time);
+      if (path !== storePath) return; // video changed meanwhile
+      if (!clip) continue;
+      b.clip = clip;
+      save();
+      render();
+    }
+  } finally {
+    makingClips = false;
+    if (path !== storePath) makeMissingClips(); // start over for the video that's open now
   }
-  await seekExact(time);
-  return shots;
 }
 
 async function addBookmark() {
   const path = storePath;
   const time = core.status.position;
-  if (!path || time == null || capturing) return;
-  capturing = true;
-  const wasPaused = core.status.paused;
+  if (!path || time == null) return;
 
-  try {
-    mpv.set("pause", true);
-    const shot = grab("bookmark");
-    let shots = [shot];
+  const thumb = await captureThumbnail();
+  if (path !== storePath) return; // video changed while capturing
 
-    // Cover the video with the current frame, so stepping ahead for the preview is invisible.
-    try {
-      overlay.show();
-      overlay.postMessage("freeze", { image: await shrink(shot, FREEZE_SIZE, "freeze") });
-      await sleep(50);
-      shots = shots.concat(await grabAhead(time));
-    } finally {
-      overlay.postMessage("freeze", { image: null });
-      if (!wasPaused) mpv.set("pause", false);
-    }
-
-    const [thumb, ...frames] = await Promise.all([
-      shrink(shot, THUMB_SIZE, "thumb"),
-      ...shots.map((s, i) => shrink(s, PREVIEW_SIZE, `frame-${i}`)),
-    ]);
-    if (path !== storePath) return; // video changed while capturing
-
-    bookmarks.push({ id: Date.now(), time, thumb, frames: frames.filter(Boolean) });
-    bookmarks.sort((a, b) => a.time - b.time);
-    save();
-    syncChapters();
-    render();
-    flashStrip(time);
-    overlay.postMessage("added", { thumb, label: `Bookmarked ${formatTime(time)}` });
-  } finally {
-    capturing = false;
-  }
+  bookmarks.push({ id: Date.now(), time, thumb });
+  bookmarks.sort((a, b) => a.time - b.time);
+  save();
+  syncChapters();
+  render();
+  flashStrip(time);
+  overlay.postMessage("added", { thumb, label: `Bookmarked ${formatTime(time)}` });
+  makeMissingClips();
 }
 
 function removeBookmark(id) {
@@ -248,7 +247,9 @@ function setUpWindow() {
 // The key matches IINA's core.status.url ("file://" + path for local files).
 function loadPlaying() {
   const path = mpv.getString("path");
+  videoFile = path && !path.includes("://") ? path : null;
   load(path && (path.includes("://") ? path : `file://${path}`));
+  makeMissingClips();
 }
 
 event.on("iina.window-loaded", setUpWindow);
