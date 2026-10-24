@@ -136,14 +136,14 @@
       flex: none;
       padding: 6px;
       border-radius: 10px;
-      background: rgba(20, 20, 20, 0.6);
+      background: rgba(255, 255, 255, 0.08); /* just the blur, with a faint light tint */
       -webkit-backdrop-filter: blur(12px);
       backdrop-filter: blur(12px);
       color: #fff;
       cursor: pointer;
       animation: drop 0.25s ease-out both;
     }
-    .item:hover { background: rgba(50, 50, 50, 0.75); }
+    .item:hover { background: rgba(255, 255, 255, 0.2); }
     /* children ignore the pointer so IINA's hit test sees the clickable item itself */
     .item > :not(.remove) { pointer-events: none; }
     .item img, .item .blank {
