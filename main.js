@@ -81,11 +81,14 @@ function save() {
 
 // Expose bookmarks to mpv as chapters, so IINA draws them as ticks on the seek bar.
 // IINA only reads chapters when a file loads, so new ticks show up the next time it opens.
+const START_CHAPTER = "Start";
+const isOwnChapter = (c) => /^Bookmark \d/.test(c.title) || (c.title === START_CHAPTER && c.time === 0);
+
 function syncChapters() {
   const marks = bookmarks.map((b) => ({ title: `Bookmark ${formatTime(b.time)}`, time: b.time }));
   const chapters = fileChapters.concat(marks).sort((a, b) => a.time - b.time);
   // IINA never draws a tick for the first chapter, so make sure one starts at 0.
-  if (chapters.length && chapters[0].time > 0) chapters.unshift({ title: "Start", time: 0 });
+  if (chapters.length && chapters[0].time > 0) chapters.unshift({ title: START_CHAPTER, time: 0 });
   try {
     mpv.set("chapter-list", chapters);
   } catch (e) {
@@ -103,7 +106,8 @@ function load(url) {
       console.log(`Bookmarks: could not parse ${storePath}: ${e}`);
     }
   }
-  fileChapters = mpv.getNative("chapter-list") || [];
+  // After a plugin reload, mpv still holds the chapters we added last time; drop them.
+  fileChapters = (mpv.getNative("chapter-list") || []).filter((c) => !isOwnChapter(c));
   if (bookmarks.length) syncChapters();
   stackOpen = false;
   render();
@@ -157,10 +161,18 @@ function removeBookmark(id) {
 menu.addItem(menu.item("Add Bookmark", addBookmark, { keyBinding: "b" }));
 menu.addItem(menu.item("Show Bookmarks", toggleStack, { keyBinding: "Shift+b" }));
 
-event.on("iina.window-loaded", () => {
+function setUpWindow() {
   overlay.loadFile("overlay.html");
   overlayListening = false; // loadFile clears overlay listeners
-});
+}
+
+// The key matches IINA's core.status.url ("file://" + path for local files).
+function loadPlaying() {
+  const path = mpv.getString("path");
+  load(path && (path.includes("://") ? path : `file://${path}`));
+}
+
+event.on("iina.window-loaded", setUpWindow);
 
 // Tell the user a video has bookmarks once it starts playing.
 // The delay keeps IINA's own file-open messages from covering ours.
@@ -173,8 +185,9 @@ event.on("iina.file-loaded", () => {
 });
 
 // Load during mpv's preload step, before IINA reads the chapter list for the seek bar.
-// The key matches IINA's core.status.url ("file://" + path for local files).
-mpv.addHook("on_preloaded", 50, () => {
-  const path = mpv.getString("path");
-  load(path && (path.includes("://") ? path : `file://${path}`));
-});
+mpv.addHook("on_preloaded", 50, loadPlaying);
+
+// "Reload All Plugins" reruns this script in a player whose window and video are already
+// open, so the events above won't fire again. Catch up on both here.
+if (core.window.loaded) setUpWindow();
+if (mpv.getString("path")) loadPlaying();
