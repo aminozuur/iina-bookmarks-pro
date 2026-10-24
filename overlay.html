@@ -219,6 +219,9 @@
     .remove svg { width: 8px; height: 8px; pointer-events: none; } /* clicks land on .remove itself */
     .item:hover .remove { opacity: 1; }
     .remove:hover { background: rgb(250, 110, 90); }
+    /* an invisible margin around the circle that also counts as the button,
+       so hovering and clicking near the X is enough (36px target, 20px circle) */
+    .remove::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
     @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
     #head {
       position: absolute;
