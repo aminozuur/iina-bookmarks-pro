@@ -4,7 +4,7 @@ Press **B** during playback to bookmark the current position. A card in the uppe
 
 Press **N** (or choose **Plugin → Show Bookmarks**) to show all bookmarks as a stack of thumbnails in the upper-left corner. Click a thumbnail to jump to it, or hover and click ✕ to delete it. Press **N** again to hide the stack.
 
-Press **K** to jump to the next bookmark and **J** to jump to the previous one. Pressing **J** right after a bookmark skips back past it, like "previous track". The shortcuts are set at the top of `main.js`.
+Press **K** to jump to the next bookmark (after the last one it starts over at the first) and **J** to jump to the previous one. Pressing **J** right after a bookmark skips back past it, like "previous track". The shortcuts are set at the top of `main.js`.
 
 If [ffmpeg](https://ffmpeg.org) is installed (for example with `brew install ffmpeg`), hovering a thumbnail plays a short, silent clip of the 5 seconds after the bookmark. ffmpeg cuts it straight from the video file in the background, so playback is never paused or touched. Bookmarks made before ffmpeg was installed get their clip the next time their video opens. Without ffmpeg, bookmarks just show their still thumbnail.
 

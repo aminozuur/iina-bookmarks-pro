@@ -263,13 +263,13 @@ async function addBookmark() {
 }
 
 // Jump to the closest bookmark after (direction 1) or before (-1) the current position.
-// Going back skips one that was just passed, so pressing again keeps stepping back, like
-// "previous track".
+// Going forward from the last one starts over at the first. Going back skips one that was
+// just passed, so pressing again keeps stepping back, like "previous track".
 function jumpBookmark(direction) {
   const pos = core.status.position;
   if (pos == null) return;
   const target = direction > 0
-    ? bookmarks.find((b) => b.time > pos + 0.5)
+    ? bookmarks.find((b) => b.time > pos + 0.5) || bookmarks[0]
     : bookmarks.filter((b) => b.time < pos - 1.5).pop();
   if (!target) {
     core.osd(bookmarks.length ? `No ${direction > 0 ? "next" : "previous"} bookmark` : "No bookmarks yet");
