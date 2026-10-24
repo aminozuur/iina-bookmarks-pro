@@ -37,11 +37,12 @@ function hash(str) {
   return (h >>> 0).toString(16);
 }
 
-// "Shift+b" -> "SHIFT + B", for showing a shortcut to the user.
-function keyLabel(key) {
+// "Shift+b" -> ["SHIFT", "B"], for showing a shortcut to the user.
+function keyParts(key) {
   const names = { Meta: "CMD", Alt: "OPTION", Ctrl: "CTRL" };
-  return key.split("+").map((k) => names[k] || k.toUpperCase()).join(" + ");
+  return key.split("+").map((k) => names[k] || k.toUpperCase());
 }
+const keyLabel = (key) => keyParts(key).join(" + ");
 
 function formatTime(sec) {
   const s = Math.floor(sec);
@@ -239,7 +240,7 @@ async function addBookmark() {
     overlay.postMessage("added", {
       thumb,
       label: `Bookmarked ${formatTime(time)}`,
-      hint: `Press ${keyLabel(SHOW_KEY)} to see bookmarks`,
+      keys: keyParts(SHOW_KEY), // shown as keycaps in "Press … to see bookmarks"
     });
   }
   makeMissingClips();

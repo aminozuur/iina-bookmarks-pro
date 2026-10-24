@@ -96,6 +96,15 @@
       text-shadow: none;
     }
     #card-hint { padding: 2px 2px 1px; font-size: 11px; opacity: 0.75; }
+    /* a keycap, so the shortcut reads as a key to press */
+    #card-hint kbd {
+      display: inline-block;
+      padding: 0 4px;
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      border-radius: 4px;
+      font: inherit;
+      line-height: 14px;
+    }
     #stack-wrap {
       position: absolute;
       top: 48px; /* below IINA's title bar */
@@ -264,7 +273,7 @@
       hideTimer = setTimeout(() => strip.classList.remove("visible"), 3000);
     }
 
-    // data: { thumb, label, hint } — confirms which frame was just bookmarked.
+    // data: { thumb, label, keys } — confirms which frame was just bookmarked.
     const card = document.getElementById("card");
     const cardThumb = document.getElementById("card-thumb");
     const cardLabel = document.getElementById("card-label");
@@ -275,7 +284,8 @@
       if (data.thumb) cardThumb.src = data.thumb;
       else cardThumb.removeAttribute("src");
       cardLabel.textContent = data.label;
-      cardHint.textContent = data.hint;
+      const caps = data.keys.map((k) => Object.assign(document.createElement("kbd"), { textContent: k }));
+      cardHint.replaceChildren("Press ", ...caps.flatMap((cap, i) => (i ? [" + ", cap] : [cap])), " to see bookmarks");
 
       card.classList.add("visible");
       clearTimeout(cardTimer);
