@@ -177,7 +177,7 @@
       cursor: pointer;
       transition: background 0.15s;
     }
-    .remove svg { width: 8px; height: 8px; pointer-events: none; } /* clicks land on .remove itself */
+    .remove svg { width: 100%; height: 100%; pointer-events: none; } /* clicks land on .remove itself */
     .item:hover .remove { opacity: 1; }
     .remove:hover { background: rgb(250, 110, 90); }
     @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
@@ -287,6 +287,24 @@
       if (peeking) closePeekIn(LEAVE_MS);
     });
 
+    // The ✕ uses the same monospace font as the timestamps. Text sits on a baseline, so measure
+    // the glyph's ink box in the real font once and place it at the exact center of the 20px circle.
+    const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
+    let glyphSvg;
+
+    function removeGlyph() {
+      if (!glyphSvg) {
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = `500 13px ${MONO}`;
+        const m = ctx.measureText("×");
+        const x = 10 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
+        const y = 10 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+        glyphSvg = `<svg viewBox="0 0 20 20"><text x="${x}" y="${y}" fill="currentColor"
+          style="font: 500 13px ${MONO.replace(/"/g, "'")}">×</text></svg>`;
+      }
+      return glyphSvg;
+    }
+
     function renderStack(data) {
       stackWrap.classList.toggle("open", data.open);
       peeking = data.open && !!data.peek;
@@ -323,9 +341,7 @@
         remove.className = "remove";
         remove.dataset.clickable = "";
         remove.title = "Remove bookmark";
-        // an SVG cross centers exactly, unlike the ✕ glyph, whose position depends on the font
-        remove.innerHTML =
-          '<svg viewBox="0 0 8 8"><path d="M1 1l6 6M7 1L1 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+        remove.innerHTML = removeGlyph();
         remove.onclick = (e) => {
           e.stopPropagation();
           iina.postMessage("remove", { id: b.id });
