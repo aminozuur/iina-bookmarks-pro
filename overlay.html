@@ -218,6 +218,26 @@
     .remove svg { width: 8px; height: 8px; pointer-events: none; } /* clicks land on .remove itself */
     .item:hover .remove { opacity: 1; }
     .remove:hover { background: rgb(250, 110, 90); }
+    /* label shown instantly to the left of the X while it's hovered (replaces a slow tooltip) */
+    .remove::before {
+      content: "Remove bookmark";
+      position: absolute;
+      right: calc(100% + 6px);
+      top: 50%;
+      transform: translateY(-50%);
+      display: none;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: rgb(250, 110, 90);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 14px;
+      text-transform: uppercase;
+      white-space: nowrap;
+      pointer-events: none; /* it labels the X; it isn't part of the click area */
+    }
+    .remove:hover::before { display: block; }
     /* An invisible 14px margin around the circle also counts as the button, so hovering and
        clicking near the X is enough. Toward the card's edges it stops at the edge (the circle
        sits 10px in), so it never reaches over the card above or the video. */
@@ -237,7 +257,7 @@
 <body>
   <div id="stack-wrap">
     <div id="stack" data-clickable></div>
-    <div id="more" data-clickable title="More bookmarks">
+    <div id="more" data-clickable>
       <svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </div>
   </div>
@@ -400,7 +420,6 @@
         const remove = document.createElement("div"); // a div, so it never takes keyboard focus
         remove.className = "remove";
         remove.dataset.clickable = "";
-        remove.title = "Remove bookmark";
         // an SVG cross centers exactly, unlike the ✕ glyph, whose position depends on the font
         remove.innerHTML =
           '<svg viewBox="0 0 8 8"><path d="M1 1l6 6M7 1L1 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
