@@ -6,6 +6,7 @@ let bookmarks = [];
 let storePath = null;
 let fileChapters = []; // the video's own chapters, kept so bookmarks are added alongside them
 let stackOpen = false; // the Shift+B thumbnail stack
+let stackPeek = false; // opened automatically with the video; closes itself unless hovered
 let overlayListening = false;
 
 // FNV-1a: turns a file path/URL into a short, filesystem-safe key.
@@ -30,6 +31,7 @@ function render() {
   if (!bookmarks.length) stackOpen = false;
   overlay.postMessage("stack", {
     open: stackOpen,
+    peek: stackPeek,
     items: stackOpen
       ? bookmarks.map((b) => ({ id: b.id, time: b.time, thumb: b.thumb, label: formatTime(b.time) }))
       : [],
@@ -42,19 +44,28 @@ function listenToOverlay() {
   overlay.setClickable(true); // only elements marked data-clickable take clicks
   overlay.onMessage("seek", ({ time }) => core.seekTo(time));
   overlay.onMessage("remove", ({ id }) => removeBookmark(id));
+  overlay.onMessage("stack-closed", () => (stackOpen = stackPeek = false));
   overlayListening = true;
+}
+
+function openStack(peek) {
+  listenToOverlay();
+  stackOpen = true;
+  stackPeek = peek;
+  overlay.show();
+  render();
+  flashStrip();
 }
 
 function toggleStack() {
   if (!bookmarks.length) {
     core.osd("No bookmarks yet · press B to add one");
-    return;
+  } else if (stackOpen) {
+    stackOpen = stackPeek = false;
+    render();
+  } else {
+    openStack(false);
   }
-  listenToOverlay();
-  stackOpen = !stackOpen;
-  overlay.show();
-  render();
-  if (stackOpen) flashStrip();
 }
 
 function countLabel() {
@@ -109,7 +120,7 @@ function load(url) {
   // After a plugin reload, mpv still holds the chapters we added last time; drop them.
   fileChapters = (mpv.getNative("chapter-list") || []).filter((c) => !isOwnChapter(c));
   if (bookmarks.length) syncChapters();
-  stackOpen = false;
+  stackOpen = stackPeek = false;
   render();
 }
 
@@ -174,13 +185,12 @@ function loadPlaying() {
 
 event.on("iina.window-loaded", setUpWindow);
 
-// Tell the user a video has bookmarks once it starts playing.
+// Show a video's bookmarks for a few seconds once it starts playing.
 // The delay keeps IINA's own file-open messages from covering ours.
 event.on("iina.file-loaded", () => {
   if (!bookmarks.length) return;
   setTimeout(() => {
-    core.osd(`${countLabel()} · Shift+B to view`);
-    flashStrip();
+    if (bookmarks.length && !stackOpen) openStack(true);
   }, 1000);
 });
 

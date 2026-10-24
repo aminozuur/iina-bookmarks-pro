@@ -88,11 +88,15 @@
       /* Not user-scrollable, so Space and arrow keys aren't swallowed here and reach IINA.
          The mouse wheel scrolls it from script instead. */
       overflow: hidden;
-      display: none;
+      display: flex;
       flex-direction: column;
       gap: 8px;
+      /* hidden elements are skipped by IINA's hit test, so a closed stack never takes clicks */
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity 0.3s, visibility 0.3s;
     }
-    #stack.open { display: flex; }
+    #stack.open { visibility: visible; opacity: 1; }
     .item {
       position: relative;
       flex: none;
@@ -204,11 +208,38 @@
     const stack = document.getElementById("stack");
     let stackIds = [];
 
+    // In peek mode (a video with bookmarks just opened) the stack closes itself after a few
+    // seconds, unless the mouse is over it.
+    const PEEK_MS = 4000;
+    const LEAVE_MS = 1500;
+    let peeking = false;
+    let hovering = false;
+    let peekTimer;
+
+    function closePeekIn(ms) {
+      clearTimeout(peekTimer);
+      peekTimer = setTimeout(() => {
+        renderStack({ open: false });
+        iina.postMessage("stack-closed");
+      }, ms);
+    }
+
+    stack.addEventListener("mouseenter", () => {
+      hovering = true;
+      clearTimeout(peekTimer);
+    });
+    stack.addEventListener("mouseleave", () => {
+      hovering = false;
+      if (peeking) closePeekIn(LEAVE_MS);
+    });
+
     function renderStack(data) {
       stack.classList.toggle("open", data.open);
+      peeking = data.open && !!data.peek;
+      clearTimeout(peekTimer);
+      if (peeking && !hovering) closePeekIn(PEEK_MS);
       if (!data.open) {
-        stack.replaceChildren();
-        stackIds = [];
+        stackIds = []; // cards animate in again next time; old ones stay to fade out
         return;
       }
       const known = new Set(stackIds);
