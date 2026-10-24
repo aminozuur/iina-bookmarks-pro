@@ -163,13 +163,11 @@
     #nav kbd { margin-right: 5px; }
     /* in a narrow stack, keep just the keycaps so nothing collides with the arrow */
     @container (max-width: 220px) { #nav .word { display: none; } #nav kbd { margin: 0; } }
+    /* sits between Previous and Next; the row spaces all three evenly */
     #more {
-      position: absolute;
-      left: 50%;
-      top: 100%; /* just below the stack, so it never covers a card */
       width: 28px;
-      height: 22px; /* as tall as the Previous / Next buttons, centered in their row */
-      margin: 11px 0 0 -14px;
+      height: 22px; /* as tall as the Previous / Next buttons */
+      pointer-events: auto;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -288,9 +286,12 @@
   <div id="backdrop" data-clickable></div>
   <div id="stack-wrap">
     <div id="stack" data-clickable></div>
-    <div id="nav"><span id="nav-prev" data-clickable></span><span id="nav-next" data-clickable></span></div>
-    <div id="more" data-clickable>
-      <svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div id="nav">
+      <span id="nav-prev" data-clickable></span>
+      <div id="more" data-clickable>
+        <svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <span id="nav-next" data-clickable></span>
     </div>
   </div>
   <div id="card">
