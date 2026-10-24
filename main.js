@@ -1,4 +1,4 @@
-const { core, event, mpv, sidebar, overlay, menu, file, utils, console } = iina;
+const { core, event, mpv, overlay, menu, file, utils, console } = iina;
 
 const THUMB_SIZE = 160; // max thumbnail dimension in px
 
@@ -27,7 +27,6 @@ function formatTime(sec) {
 }
 
 function render() {
-  sidebar.postMessage("bookmarks", bookmarks);
   if (!bookmarks.length) stackOpen = false;
   overlay.postMessage("stack", {
     open: stackOpen,
@@ -159,7 +158,6 @@ menu.addItem(menu.item("Add Bookmark", addBookmark, { keyBinding: "b" }));
 menu.addItem(menu.item("Show Bookmarks", toggleStack, { keyBinding: "Shift+b" }));
 
 event.on("iina.window-loaded", () => {
-  sidebar.loadFile("sidebar.html");
   overlay.loadFile("overlay.html");
   overlayListening = false; // loadFile clears overlay listeners
 });
@@ -180,7 +178,3 @@ mpv.addHook("on_preloaded", 50, () => {
   const path = mpv.getString("path");
   load(path && (path.includes("://") ? path : `file://${path}`));
 });
-
-sidebar.onMessage("ready", render);
-sidebar.onMessage("seek", ({ time }) => core.seekTo(time));
-sidebar.onMessage("remove", ({ id }) => removeBookmark(id));

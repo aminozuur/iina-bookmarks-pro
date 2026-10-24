@@ -83,13 +83,13 @@
       left: 16px;
       width: 176px;
       max-height: calc(100% - 180px); /* stays clear of the strip and controller */
-      overflow-y: auto;
+      /* Not user-scrollable, so Space and arrow keys aren't swallowed here and reach IINA.
+         The mouse wheel scrolls it from script instead. */
+      overflow: hidden;
       display: none;
       flex-direction: column;
       gap: 8px;
-      scrollbar-width: none;
     }
-    #stack::-webkit-scrollbar { display: none; }
     #stack.open { display: flex; }
     .item {
       position: relative;
@@ -225,7 +225,7 @@
         time.className = "time";
         time.textContent = b.label;
 
-        const remove = document.createElement("button");
+        const remove = document.createElement("div"); // a div, so it never takes keyboard focus
         remove.className = "remove";
         remove.dataset.clickable = "";
         remove.title = "Remove bookmark";
@@ -240,6 +240,11 @@
       });
       stackIds = data.items.map((b) => b.id);
     }
+
+    stack.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      stack.scrollTop += e.deltaY;
+    }, { passive: false });
 
     iina.onMessage("show", show);
     iina.onMessage("added", added);
