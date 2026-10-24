@@ -10,7 +10,7 @@ When you open a video that has bookmarks, the thumbnail stack appears for a few 
 
 Bookmarks are also added to the video's chapter list, so they appear in IINA's Chapters panel. If you've turned on IINA's "Show chapter position in progress bar" setting, they also show as ticks on the seek bar. IINA only reads chapters when a file opens, so a bookmark added during playback shows there the next time you open that video.
 
-Bookmarks are saved for each video as JSON in the plugin's data folder, under a hash of the video's path or URL.
+Bookmarks are saved for each video as JSON in the plugin's data folder. A local video is recognized by a fingerprint of its content: its size plus a SHA-256 of its first, middle and last MiB. So bookmarks follow a video when it's renamed or moved, and reading those 3 MiB takes milliseconds even for very large files. Streams are recognized by their URL. Bookmarks saved by earlier versions, which went by file path, are moved over the first time their video opens.
 
 ## Files
 

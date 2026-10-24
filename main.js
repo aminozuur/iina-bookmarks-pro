@@ -139,15 +139,28 @@ function syncChapters() {
   }
 }
 
-function load(url) {
-  storePath = url ? `@data/${hash(url)}.json` : null;
-  bookmarks = [];
-  if (storePath && file.exists(storePath)) {
-    try {
-      bookmarks = JSON.parse(file.read(storePath)) || [];
-      bookmarks.forEach((b) => delete b.frames); // flipbook previews from earlier versions
-    } catch (e) {
-      console.log(`Bookmarks: could not parse ${storePath}: ${e}`);
+function readStore(path) {
+  if (!path || !file.exists(path)) return [];
+  try {
+    const saved = JSON.parse(file.read(path)) || [];
+    saved.forEach((b) => delete b.frames); // flipbook previews from earlier versions
+    return saved;
+  } catch (e) {
+    console.log(`Bookmarks: could not parse ${path}: ${e}`);
+    return [];
+  }
+}
+
+// `legacyPath` is where this video's bookmarks lived when they were keyed by file path;
+// they're moved to `path` the first time the video opens.
+function load(path, legacyPath) {
+  storePath = path;
+  bookmarks = readStore(path);
+  if (!bookmarks.length && legacyPath && legacyPath !== path) {
+    bookmarks = readStore(legacyPath);
+    if (bookmarks.length) {
+      save();
+      file.delete(legacyPath);
     }
   }
   // After a plugin reload, mpv still holds the chapters we added last time; drop them.
@@ -273,11 +286,41 @@ function setUpWindow() {
   overlayListening = false; // loadFile clears overlay listeners
 }
 
-// The key matches IINA's core.status.url ("file://" + path for local files).
-function loadPlaying() {
+// A local video is recognized by its content, so its bookmarks follow it when it's renamed or
+// moved: its exact size plus a SHA-256 of its first, middle and last MiB. That's 3 MiB read
+// whatever the file's size, a few milliseconds, with tools that come with macOS.
+const FINGERPRINT_SH = `
+  f="$1"; size=$(/usr/bin/stat -f %z "$f") || exit 1; mib=1048576
+  { echo "$size"
+    /usr/bin/head -c $mib "$f"
+    /bin/dd if="$f" bs=$mib skip=$((size / 2 / mib)) count=1 2>/dev/null
+    /usr/bin/tail -c $mib "$f"
+  } | /usr/bin/shasum -a 256`;
+
+async function fingerprint(videoPath) {
+  try {
+    // the path is passed as an argument ($1), never spliced into the script
+    const done = await utils.exec("/bin/sh", ["-c", FINGERPRINT_SH, "sh", videoPath]);
+    return done.status === 0 ? done.stdout.slice(0, 32) : null;
+  } catch (e) {
+    console.log(`Bookmarks: fingerprint failed: ${e}`);
+    return null;
+  }
+}
+
+async function loadPlaying() {
   const path = mpv.getString("path");
-  videoFile = path && !path.includes("://") ? path : null;
-  load(path && (path.includes("://") ? path : `file://${path}`));
+  if (!path) return;
+  // Streams have no file to fingerprint, so they keep the URL-based key, which local files used
+  // too before fingerprints. It matches IINA's core.status.url ("file://" + path for local files).
+  const url = path.includes("://") ? path : `file://${path}`;
+  const urlKey = `@data/${hash(url)}.json`;
+  const local = path.includes("://") ? null : path;
+  const id = local && (await fingerprint(local));
+  if (mpv.getString("path") !== path) return; // another video started meanwhile
+
+  videoFile = local;
+  load(id ? `@data/video-${id}.json` : urlKey, urlKey);
   makeMissingClips();
 }
 
@@ -300,12 +343,20 @@ event.on("iina.file-loaded", () => {
 });
 
 // Load during mpv's preload step, before IINA reads the chapter list for the seek bar.
-mpv.addHook("on_preloaded", 50, loadPlaying);
+// The hook waits for the fingerprint (but never more than 2s), so the chapters are in place
+// before IINA reads them.
+mpv.addHook("on_preloaded", 50, async (next) => {
+  try {
+    await Promise.race([loadPlaying(), new Promise((resolve) => setTimeout(resolve, 2000))]);
+  } finally {
+    next();
+  }
+});
 
 // "Reload All Plugins" reruns this script in a player whose window and video are already
 // open, so the events above won't fire again. Catch up on both here.
 if (core.window.loaded) setUpWindow();
-if (mpv.getString("path")) loadPlaying();
+loadPlaying();
 
 // A reload also empties IINA's Plugin menu, which holds the B / N shortcuts, and IINA
 // doesn't rebuild it until the app is refocused. setTimeout runs after the reload has finished.
