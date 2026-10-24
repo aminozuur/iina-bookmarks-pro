@@ -79,24 +79,52 @@
     #card img:not([src]) { visibility: hidden; }
     #card-label { padding: 6px 2px 1px; font-weight: 500; }
     #card-label::before { content: "●"; color: #ffcc00; margin-right: 6px; }
-    #stack {
+    #stack-wrap {
       position: absolute;
       top: 48px; /* below IINA's title bar */
       left: 16px;
       width: 15%; /* of the video area, so the stack scales with the window */
-      max-height: calc(100% - 180px); /* stays clear of the strip and controller */
+      /* hidden elements are skipped by IINA's hit test, so a closed stack never takes clicks */
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity 0.3s, visibility 0.3s;
+    }
+    #stack-wrap.open { visibility: visible; opacity: 1; }
+    #stack {
+      max-height: calc(100vh - 180px); /* stays clear of the strip and controller */
       /* Not user-scrollable, so Space and arrow keys aren't swallowed here and reach IINA.
          The mouse wheel scrolls it from script instead. */
       overflow: hidden;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      /* hidden elements are skipped by IINA's hit test, so a closed stack never takes clicks */
+    }
+    /* shown while more cards are hidden below; clicking it scrolls down */
+    #more {
+      position: absolute;
+      left: 50%;
+      top: 100%; /* just below the stack, so it never covers a card */
+      width: 28px;
+      height: 28px;
+      margin: 8px 0 0 -14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(20, 20, 20, 0.75);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      color: #fff;
+      cursor: pointer;
       visibility: hidden;
       opacity: 0;
-      transition: opacity 0.3s, visibility 0.3s;
+      transition: opacity 0.2s, visibility 0.2s, background 0.15s;
     }
-    #stack.open { visibility: visible; opacity: 1; }
+    #more.show { visibility: inherit; opacity: 1; animation: bob 1.6s ease-in-out infinite; }
+    #more:hover { background: rgba(60, 60, 60, 0.9); }
+    #more svg { width: 12px; height: 12px; pointer-events: none; }
+    @keyframes bob { 50% { transform: translateY(3px); } }
     .item {
       position: relative;
       flex: none;
@@ -120,7 +148,12 @@
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.15);
     }
-    .item .time { padding: 5px 2px 1px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .item .time {
+      padding: 5px 2px 1px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-weight: 500;
+      text-align: center;
+    }
     .remove {
       position: absolute;
       top: 10px;
@@ -153,7 +186,12 @@
   </style>
 </head>
 <body>
-  <div id="stack" data-clickable></div>
+  <div id="stack-wrap">
+    <div id="stack" data-clickable></div>
+    <div id="more" data-clickable title="More bookmarks">
+      <svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
   <div id="card">
     <img id="card-thumb" alt="">
     <div id="card-label"></div>
@@ -205,8 +243,17 @@
     }
 
     // data: { open, items: [{ id, time, label, thumb }] } — the Shift+B stack.
+    const stackWrap = document.getElementById("stack-wrap");
     const stack = document.getElementById("stack");
+    const more = document.getElementById("more");
     let stackIds = [];
+
+    function updateMore() {
+      more.classList.toggle("show", stack.scrollTop + stack.clientHeight < stack.scrollHeight - 1);
+    }
+    more.onclick = () => stack.scrollBy({ top: stack.clientHeight * 0.8, behavior: "smooth" });
+    stack.addEventListener("scroll", updateMore);
+    window.addEventListener("resize", updateMore);
 
     // In peek mode (a video with bookmarks just opened) the stack closes itself after a few
     // seconds, unless the mouse is over it.
@@ -224,17 +271,17 @@
       }, ms);
     }
 
-    stack.addEventListener("mouseenter", () => {
+    stackWrap.addEventListener("mouseenter", () => {
       hovering = true;
       clearTimeout(peekTimer);
     });
-    stack.addEventListener("mouseleave", () => {
+    stackWrap.addEventListener("mouseleave", () => {
       hovering = false;
       if (peeking) closePeekIn(LEAVE_MS);
     });
 
     function renderStack(data) {
-      stack.classList.toggle("open", data.open);
+      stackWrap.classList.toggle("open", data.open);
       peeking = data.open && !!data.peek;
       clearTimeout(peekTimer);
       if (peeking && !hovering) closePeekIn(PEEK_MS);
@@ -254,8 +301,12 @@
         item.onclick = () => iina.postMessage("seek", { time: b.time });
 
         const thumb = document.createElement(b.thumb ? "img" : "div");
-        if (b.thumb) thumb.src = b.thumb;
-        else thumb.className = "blank";
+        if (b.thumb) {
+          thumb.onload = updateMore; // card heights are only known once images load
+          thumb.src = b.thumb;
+        } else {
+          thumb.className = "blank";
+        }
 
         const time = document.createElement("div");
         time.className = "time";
@@ -277,9 +328,10 @@
         stack.append(item);
       });
       stackIds = data.items.map((b) => b.id);
+      updateMore();
     }
 
-    stack.addEventListener("wheel", (e) => {
+    stackWrap.addEventListener("wheel", (e) => {
       e.preventDefault();
       stack.scrollTop += e.deltaY;
     }, { passive: false });
