@@ -351,17 +351,21 @@
     // Dragging the window. This page takes every mouse event, so macOS can't move the window by
     // its top edge; the header does it instead. WebKit counts screen positions from the top of
     // the main screen; main.js turns them into macOS's window position (standaloneWindow.setFrame).
+    // window.screenX/Y and outerHeight can't be trusted here (IINA doesn't tell WebKit where its
+    // window is, so they come out as 0), so the window's corner comes from the mouse event: its
+    // screen position minus its position in the page. The page fills the window, so its height
+    // is the window's.
     document.querySelector("header").addEventListener("mousedown", (e) => {
       if (e.button !== 0 || e.target === search) return;
       e.preventDefault(); // no text selection
-      const start = { mouseX: e.screenX, mouseY: e.screenY, left: window.screenX, top: window.screenY };
+      const start = { mouseX: e.screenX, mouseY: e.screenY, left: e.screenX - e.clientX, top: e.screenY - e.clientY };
       let next = null;
       const move = (ev) => {
         const queued = next;
         next = {
           left: start.left + ev.screenX - start.mouseX,
           top: start.top + ev.screenY - start.mouseY,
-          height: window.outerHeight,
+          height: window.innerHeight,
         };
         // at most one move per frame, always to the latest mouse position
         if (!queued) requestAnimationFrame(() => {
