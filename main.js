@@ -391,7 +391,8 @@ function deleteFromLibrary(key, id) {
 function toggleLibrary() {
   if (standaloneWindow.isOpen()) return standaloneWindow.close();
   standaloneWindow.loadFile("library.html"); // also clears the listeners below, so add them after
-  standaloneWindow.setProperty({ title: "Bookmark Library" });
+  // No title bar: the page fills the window and the window buttons float over its frosted header
+  standaloneWindow.setProperty({ title: "Bookmark Library", fullSizeContentView: true, hideTitleBar: true });
   standaloneWindow.setFrame(960, 680);
   standaloneWindow.onMessage("ready", sendLibrary);
   standaloneWindow.onMessage("open", openFromLibrary);
