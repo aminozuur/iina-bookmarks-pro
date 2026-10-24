@@ -85,7 +85,16 @@
       text-transform: uppercase;
     }
     #card-label { padding: 6px 2px 1px; font-weight: 500; }
-    #card-label::before { content: "✅"; margin-right: 6px; font-family: -apple-system, sans-serif; }
+    /* Emoji fill their whole font box, unlike capital letters, and the solid green square
+       casts a heavier shadow than thin strokes do. Shrink it to cap height, without shadow. */
+    #card-label::before {
+      content: "✅";
+      margin-right: 6px;
+      font-family: -apple-system, sans-serif;
+      font-size: 0.8em;
+      vertical-align: 0.05em;
+      text-shadow: none;
+    }
     #card-hint { padding: 2px 2px 1px; font-size: 11px; opacity: 0.75; }
     #stack-wrap {
       position: absolute;
