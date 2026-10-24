@@ -218,10 +218,10 @@
     .remove svg { width: 8px; height: 8px; pointer-events: none; } /* clicks land on .remove itself */
     .item:hover .remove { opacity: 1; }
     .remove:hover { background: rgb(250, 110, 90); }
-    /* An invisible 20px margin around the circle also counts as the button, so hovering and
+    /* An invisible 14px margin around the circle also counts as the button, so hovering and
        clicking near the X is enough. Toward the card's edges it stops at the edge (the circle
        sits 10px in), so it never reaches over the card above or the video. */
-    .remove::after { content: ""; position: absolute; inset: -10px -10px -20px -20px; }
+    .remove::after { content: ""; position: absolute; inset: -10px -10px -14px -14px; }
     @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
     #head {
       position: absolute;
