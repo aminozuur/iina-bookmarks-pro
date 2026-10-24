@@ -220,7 +220,7 @@
     .remove:hover { background: rgb(250, 110, 90); }
     /* label shown instantly to the left of the X while it's hovered (replaces a slow tooltip) */
     .remove::before {
-      content: "Remove bookmark";
+      content: "Delete";
       position: absolute;
       right: calc(100% + 6px);
       top: 50%;
@@ -228,7 +228,7 @@
       display: none;
       padding: 2px 7px;
       border-radius: 10px;
-      background: rgb(250, 110, 90);
+      background: rgba(250, 110, 90, 0.55); /* translucent; the X itself stays solid */
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
       font-size: 10px;
       font-weight: 500;
