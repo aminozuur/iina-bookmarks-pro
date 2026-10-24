@@ -287,6 +287,23 @@
       if (peeking) closePeekIn(LEAVE_MS);
     });
 
+    // Hovering a card flips through the frames captured after its bookmark: a short, looping
+    // preview of the next 5 seconds, played at double speed.
+    const PREVIEW_MS = 250;
+
+    function playOnHover(item, img, b) {
+      let timer;
+      item.addEventListener("mouseenter", () => {
+        let i = 0;
+        clearInterval(timer);
+        timer = setInterval(() => (img.src = b.frames[i++ % b.frames.length]), PREVIEW_MS);
+      });
+      item.addEventListener("mouseleave", () => {
+        clearInterval(timer);
+        img.src = b.thumb;
+      });
+    }
+
     function renderStack(data) {
       stackWrap.classList.toggle("open", data.open);
       peeking = data.open && !!data.peek;
@@ -311,6 +328,7 @@
         if (b.thumb) {
           thumb.onload = updateMore; // card heights are only known once images load
           thumb.src = b.thumb;
+          if (b.frames.length > 1) playOnHover(item, thumb, b);
         } else {
           thumb.className = "blank";
         }

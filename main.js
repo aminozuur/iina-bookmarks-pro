@@ -1,6 +1,9 @@
 const { core, event, mpv, overlay, menu, file, utils, console } = iina;
 
 const THUMB_SIZE = 480; // max thumbnail dimension in px; sharp even when the stack is large
+const PREVIEW_SIZE = 320; // hover-preview frames are smaller to keep storage low
+const PREVIEW_FRAMES = 10;
+const PREVIEW_STEP = 0.5; // seconds of video between preview frames, so a preview covers 5s
 
 let bookmarks = [];
 let storePath = null;
@@ -8,6 +11,8 @@ let fileChapters = []; // the video's own chapters, kept so bookmarks are added 
 let stackOpen = false; // the Shift+B thumbnail stack
 let stackPeek = false; // opened automatically with the video; closes itself unless hovered
 let overlayListening = false;
+let capturingPreview = false;
+let previewDirty = false; // preview frames captured but not yet saved
 
 // FNV-1a: turns a file path/URL into a short, filesystem-safe key.
 function hash(str) {
@@ -33,7 +38,13 @@ function render() {
     open: stackOpen,
     peek: stackPeek,
     items: stackOpen
-      ? bookmarks.map((b) => ({ id: b.id, time: b.time, thumb: b.thumb, label: formatTime(b.time) }))
+      ? bookmarks.map((b) => ({
+          id: b.id,
+          time: b.time,
+          thumb: b.thumb,
+          frames: (b.frames || []).filter(Boolean),
+          label: formatTime(b.time),
+        }))
       : [],
   });
 }
@@ -108,6 +119,8 @@ function syncChapters() {
 }
 
 function load(url) {
+  if (previewDirty) save(); // keep frames captured for the previous video
+  previewDirty = false;
   storePath = url ? `@data/${hash(url)}.json` : null;
   bookmarks = [];
   if (storePath && file.exists(storePath)) {
@@ -125,23 +138,53 @@ function load(url) {
 }
 
 // Grab the current frame with mpv, shrink it with sips and return it as a data URI.
-async function captureThumbnail() {
-  const shot = utils.resolvePath("@tmp/bookmark-shot.jpg");
-  const thumb = utils.resolvePath("@tmp/bookmark-thumb.jpg");
+// `name` keeps temp files apart, so a thumbnail and a preview frame can be captured at once.
+async function captureFrame(size, name) {
+  const shot = utils.resolvePath(`@tmp/${name}-shot.jpg`);
+  const small = utils.resolvePath(`@tmp/${name}.jpg`);
   try {
     mpv.command("screenshot-to-file", [shot, "video"]);
     const resized = await utils.exec("/usr/bin/sips", [
-      "-Z", String(THUMB_SIZE), "-s", "format", "jpeg", "-s", "formatOptions", "60",
-      shot, "--out", thumb,
+      "-Z", String(size), "-s", "format", "jpeg", "-s", "formatOptions", "60",
+      shot, "--out", small,
     ]);
     if (resized.status !== 0) return null;
-    const encoded = await utils.exec("/usr/bin/base64", ["-i", thumb]);
+    const encoded = await utils.exec("/usr/bin/base64", ["-i", small]);
     if (encoded.status !== 0) return null;
     return "data:image/jpeg;base64," + encoded.stdout.replace(/\s/g, "");
   } catch (e) {
-    console.log(`Bookmarks: thumbnail failed: ${e}`);
+    console.log(`Bookmarks: frame capture failed: ${e}`);
     return null;
   }
+}
+
+// While the video plays through the 5 seconds after a bookmark, grab one small frame per
+// half second. Hovering the bookmark in the stack plays them back (see overlay.html).
+// This also fills in previews for older bookmarks whenever playback passes them.
+async function capturePreviewFrame() {
+  if (capturingPreview || !storePath || core.status.paused) return;
+  const pos = core.status.position;
+  if (pos == null) return;
+  const b = bookmarks.find((b) => pos >= b.time && pos < b.time + PREVIEW_FRAMES * PREVIEW_STEP);
+  const slot = b ? Math.floor((pos - b.time) / PREVIEW_STEP) : -1;
+  if (!b || (b.frames && b.frames[slot])) {
+    // outside any preview window: write what was captured in one go, not frame by frame
+    if (previewDirty) {
+      previewDirty = false;
+      save();
+      render();
+    }
+    return;
+  }
+
+  capturingPreview = true;
+  const path = storePath;
+  const frame = await captureFrame(PREVIEW_SIZE, "preview");
+  capturingPreview = false;
+  if (!frame || path !== storePath || !bookmarks.includes(b)) return;
+  b.frames = b.frames || [];
+  b.frames[slot] = frame;
+  previewDirty = true;
 }
 
 async function addBookmark() {
@@ -149,7 +192,7 @@ async function addBookmark() {
   const time = core.status.position;
   if (!path || time == null) return;
 
-  const thumb = await captureThumbnail();
+  const thumb = await captureFrame(THUMB_SIZE, "thumb");
   if (path !== storePath) return; // video changed while capturing
 
   bookmarks.push({ id: Date.now(), time, thumb });
@@ -196,6 +239,9 @@ event.on("iina.file-loaded", () => {
 
 // Load during mpv's preload step, before IINA reads the chapter list for the seek bar.
 mpv.addHook("on_preloaded", 50, loadPlaying);
+
+// Checked twice per frame step, so no half-second slot is skipped.
+setInterval(capturePreviewFrame, (PREVIEW_STEP * 1000) / 2);
 
 // "Reload All Plugins" reruns this script in a player whose window and video are already
 // open, so the events above won't fire again. Catch up on both here.
