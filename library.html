@@ -33,6 +33,7 @@
       background: var(--bg);
       color: var(--text);
       font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-user-select: none;
       user-select: none;
     }
     /* A frosted bar the cards scroll under. The window has no title bar: macOS's window buttons
@@ -47,6 +48,7 @@
       -webkit-backdrop-filter: blur(24px) saturate(180%);
       backdrop-filter: blur(24px) saturate(180%);
       border-bottom: 1px solid var(--hairline);
+      cursor: default; /* the whole bar drags the window, see the script */
     }
     .titlebar {
       height: 28px;
@@ -345,6 +347,35 @@
     });
 
     search.addEventListener("input", render);
+
+    // Dragging the window. This page takes every mouse event, so macOS can't move the window by
+    // its top edge; the header does it instead. WebKit counts screen positions from the top of
+    // the main screen; main.js turns them into macOS's window position (standaloneWindow.setFrame).
+    document.querySelector("header").addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target === search) return;
+      e.preventDefault(); // no text selection
+      const start = { mouseX: e.screenX, mouseY: e.screenY, left: window.screenX, top: window.screenY };
+      let next = null;
+      const move = (ev) => {
+        const queued = next;
+        next = {
+          left: start.left + ev.screenX - start.mouseX,
+          top: start.top + ev.screenY - start.mouseY,
+          height: window.outerHeight,
+        };
+        // at most one move per frame, always to the latest mouse position
+        if (!queued) requestAnimationFrame(() => {
+          iina.postMessage("move-window", next);
+          next = null;
+        });
+      };
+      const up = () => {
+        removeEventListener("mousemove", move);
+        removeEventListener("mouseup", up);
+      };
+      addEventListener("mousemove", move);
+      addEventListener("mouseup", up);
+    });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (search.value) {

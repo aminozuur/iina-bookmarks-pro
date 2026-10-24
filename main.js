@@ -398,6 +398,12 @@ function toggleLibrary() {
   standaloneWindow.onMessage("open", openFromLibrary);
   standaloneWindow.onMessage("locate", locateVideo);
   standaloneWindow.onMessage("close", () => standaloneWindow.close());
+  // Dragging by the header (library.html). macOS places windows by their bottom-left corner,
+  // counted from the bottom of the main screen, the one at (0, 0).
+  const mainScreen = (core.window.screens || []).find((s) => s.frame.x === 0 && s.frame.y === 0);
+  standaloneWindow.onMessage("move-window", ({ left, top, height }) => {
+    if (mainScreen) standaloneWindow.setFrame(null, null, left, mainScreen.frame.height - top - height);
+  });
   standaloneWindow.onMessage("remove", ({ key, id }) => deleteFromLibrary(key, id));
   standaloneWindow.onMessage("clip", ({ key, id }) => {
     const b = readStore(key).bookmarks.find((b) => b.id === id);
