@@ -2,7 +2,7 @@ const { core, event, mpv, overlay, menu, file, utils, console } = iina;
 
 // Change the shortcuts here; menus and on-screen hints follow. Format: mpv key names.
 const ADD_KEY = "b";
-const SHOW_KEY = "Shift+b";
+const SHOW_KEY = "n"; // sits right next to B
 
 const THUMB_SIZE = 480; // max thumbnail dimension in px; sharp even when the stack is large
 const CLIP_WIDTH = 320; // hover-preview clips are small to keep storage low
@@ -21,7 +21,7 @@ const ENCODERS = [
 let bookmarks = [];
 let storePath = null;
 let fileChapters = []; // the video's own chapters, kept so bookmarks are added alongside them
-let stackOpen = false; // the Shift+B thumbnail stack
+let stackOpen = false; // the thumbnail stack (SHOW_KEY)
 let stackPeek = false; // opened automatically with the video; closes itself unless hovered
 let videoFile = null; // local path of the playing video, for ffmpeg; null for streams
 let overlayListening = false;
@@ -288,6 +288,6 @@ mpv.addHook("on_preloaded", 50, loadPlaying);
 if (core.window.loaded) setUpWindow();
 if (mpv.getString("path")) loadPlaying();
 
-// A reload also empties IINA's Plugin menu, which holds the B / Shift+B shortcuts, and IINA
+// A reload also empties IINA's Plugin menu, which holds the B / N shortcuts, and IINA
 // doesn't rebuild it until the app is refocused. setTimeout runs after the reload has finished.
 setTimeout(() => menu.forceUpdate(), 0);
