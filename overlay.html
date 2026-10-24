@@ -32,7 +32,11 @@
       pointer-events: none;
     }
     #strip.visible { opacity: 1; }
-    #label { white-space: nowrap; font-weight: 500; }
+    #label {
+      white-space: nowrap;
+      font: 500 11px ui-monospace, "SF Mono", Menlo, monospace; /* like the other hints */
+      text-transform: uppercase;
+    }
     #track {
       position: relative;
       flex: 1;
