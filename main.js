@@ -3,6 +3,8 @@ const { core, event, mpv, overlay, menu, file, utils, console } = iina;
 // Change the shortcuts here; menus and on-screen hints follow. Format: mpv key names.
 const ADD_KEY = "b";
 const SHOW_KEY = "n"; // sits right next to B
+const PREV_KEY = "j"; // J and K: previous and next, side by side
+const NEXT_KEY = "k";
 
 const THUMB_SIZE = 480; // max thumbnail dimension in px; sharp even when the stack is large
 const CLIP_WIDTH = 320; // hover-preview clips are small to keep storage low
@@ -105,14 +107,14 @@ function countLabel() {
 }
 
 // Briefly show the bookmark strip over the video (see overlay.html).
-function flashStrip(highlight) {
+function flashStrip(highlight, position = core.status.position || 0) {
   const duration = core.status.duration;
   if (!bookmarks.length || !duration) return;
   overlay.show(); // the page is transparent apart from the strip, which fades itself out
   overlay.postMessage("show", {
     times: bookmarks.map((b) => b.time),
     duration,
-    position: core.status.position || 0,
+    position,
     label: countLabel(),
     highlight,
   });
@@ -260,6 +262,24 @@ async function addBookmark() {
   makeMissingClips();
 }
 
+// Jump to the closest bookmark after (direction 1) or before (-1) the current position.
+// Going back skips one that was just passed, so pressing again keeps stepping back, like
+// "previous track".
+function jumpBookmark(direction) {
+  const pos = core.status.position;
+  if (pos == null) return;
+  const target = direction > 0
+    ? bookmarks.find((b) => b.time > pos + 0.5)
+    : bookmarks.filter((b) => b.time < pos - 1.5).pop();
+  if (!target) {
+    core.osd(bookmarks.length ? `No ${direction > 0 ? "next" : "previous"} bookmark` : "No bookmarks yet");
+    return;
+  }
+  core.seekTo(target.time);
+  core.osd(`Bookmark ${bookmarks.indexOf(target) + 1}/${bookmarks.length} · ${formatTime(target.time)}`);
+  flashStrip(target.time, target.time); // the seek hasn't landed yet, so pass where it's going
+}
+
 function removeBookmark(id) {
   bookmarks = bookmarks.filter((b) => b.id !== id);
   save();
@@ -280,6 +300,8 @@ function forFocusedWindow(action) {
 
 menu.addItem(menu.item("Add Bookmark", forFocusedWindow(addBookmark), { keyBinding: ADD_KEY }));
 menu.addItem(menu.item("Show Bookmarks", forFocusedWindow(toggleStack), { keyBinding: SHOW_KEY }));
+menu.addItem(menu.item("Previous Bookmark", forFocusedWindow(() => jumpBookmark(-1)), { keyBinding: PREV_KEY }));
+menu.addItem(menu.item("Next Bookmark", forFocusedWindow(() => jumpBookmark(1)), { keyBinding: NEXT_KEY }));
 
 function setUpWindow() {
   overlay.loadFile("overlay.html");
