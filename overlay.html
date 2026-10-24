@@ -105,6 +105,10 @@
       font: inherit;
       line-height: 14px;
     }
+    /* Invisible layer behind the stack while it's open from the keyboard: a click anywhere
+       outside the cards lands here and closes the stack, instead of reaching the video. */
+    #backdrop { position: absolute; inset: 0; display: none; }
+    #backdrop.on { display: block; }
     #stack-wrap {
       position: absolute;
       top: 48px; /* below IINA's title bar */
@@ -255,6 +259,7 @@
   </style>
 </head>
 <body>
+  <div id="backdrop" data-clickable></div>
   <div id="stack-wrap">
     <div id="stack" data-clickable></div>
     <div id="more" data-clickable>
@@ -336,13 +341,20 @@
     let hovering = false;
     let peekTimer;
 
+    function closeStack() {
+      renderStack({ open: false });
+      iina.postMessage("stack-closed");
+    }
+
     function closePeekIn(ms) {
       clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => {
-        renderStack({ open: false });
-        iina.postMessage("stack-closed");
-      }, ms);
+      peekTimer = setTimeout(closeStack, ms);
     }
+
+    // Not in peek mode: a stack that opened on its own shouldn't eat the first click on the video.
+    const backdrop = document.getElementById("backdrop");
+    backdrop.onclick = closeStack;
+    stack.addEventListener("click", (e) => e.target === stack && !peeking && closeStack()); // gaps between cards
 
     stackWrap.addEventListener("mouseenter", () => {
       hovering = true;
@@ -386,6 +398,7 @@
     function renderStack(data) {
       stackWrap.classList.toggle("open", data.open);
       peeking = data.open && !!data.peek;
+      backdrop.classList.toggle("on", data.open && !peeking);
       clearTimeout(peekTimer);
       if (peeking && !hovering) closePeekIn(PEEK_MS);
       if (!data.open) {
