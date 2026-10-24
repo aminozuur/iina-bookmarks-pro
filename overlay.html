@@ -53,9 +53,9 @@
     @keyframes pop { from { transform: scale(2.2); } to { transform: scale(1); } }
     #card {
       position: absolute;
-      top: 48px; /* below IINA's title bar */
-      right: 16px;
-      width: 176px;
+      top: 48px; /* below IINA's title bar, where the stack opens too */
+      left: 16px;
+      width: 15%; /* same width as the stack */
       padding: 6px;
       border-radius: 10px;
       background: rgba(20, 20, 20, 0.6);
@@ -63,7 +63,7 @@
       backdrop-filter: blur(12px);
       color: #fff;
       opacity: 0;
-      transform: translateX(12px);
+      transform: translateX(-12px);
       transition: opacity 0.3s, transform 0.3s;
       pointer-events: none; /* never block clicks on the stack, even when they overlap */
     }
@@ -79,6 +79,12 @@
     #card img:not([src]) { visibility: hidden; }
     #card-label { padding: 6px 2px 1px; font-weight: 500; }
     #card-label::before { content: "●"; color: #ffcc00; margin-right: 6px; }
+    #card-hint {
+      padding: 2px 2px 1px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      opacity: 0.75;
+    }
     #stack-wrap {
       position: absolute;
       top: 48px; /* below IINA's title bar */
@@ -215,6 +221,7 @@
   <div id="card">
     <img id="card-thumb" alt="">
     <div id="card-label"></div>
+    <div id="card-hint"></div>
   </div>
   <div id="strip">
     <span id="label"></span>
@@ -246,20 +253,22 @@
       hideTimer = setTimeout(() => strip.classList.remove("visible"), 3000);
     }
 
-    // data: { thumb, label } — confirms which frame was just bookmarked.
+    // data: { thumb, label, hint } — confirms which frame was just bookmarked.
     const card = document.getElementById("card");
     const cardThumb = document.getElementById("card-thumb");
     const cardLabel = document.getElementById("card-label");
+    const cardHint = document.getElementById("card-hint");
     let cardTimer;
 
     function added(data) {
       if (data.thumb) cardThumb.src = data.thumb;
       else cardThumb.removeAttribute("src");
       cardLabel.textContent = data.label;
+      cardHint.textContent = data.hint;
 
       card.classList.add("visible");
       clearTimeout(cardTimer);
-      cardTimer = setTimeout(() => card.classList.remove("visible"), 2500);
+      cardTimer = setTimeout(() => card.classList.remove("visible"), 3500); // time to read the hint
     }
 
     // data: { open, items: [{ id, time, label, thumb }] } — the Shift+B stack.

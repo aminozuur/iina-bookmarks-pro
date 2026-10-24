@@ -1,5 +1,9 @@
 const { core, event, mpv, overlay, menu, file, utils, console } = iina;
 
+// Change the shortcuts here; menus and on-screen hints follow. Format: mpv key names.
+const ADD_KEY = "b";
+const SHOW_KEY = "Shift+b";
+
 const THUMB_SIZE = 480; // max thumbnail dimension in px; sharp even when the stack is large
 const CLIP_WIDTH = 320; // hover-preview clips are small to keep storage low
 const CLIP_SECONDS = 5;
@@ -31,6 +35,12 @@ function hash(str) {
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(16);
+}
+
+// "Shift+b" -> "SHIFT + B", for showing a shortcut to the user.
+function keyLabel(key) {
+  const names = { Meta: "CMD", Alt: "OPTION", Ctrl: "CTRL" };
+  return key.split("+").map((k) => names[k] || k.toUpperCase()).join(" + ");
 }
 
 function formatTime(sec) {
@@ -79,7 +89,7 @@ function openStack(peek) {
 
 function toggleStack() {
   if (!bookmarks.length) {
-    core.osd("No bookmarks yet · press B to add one");
+    core.osd(`No bookmarks yet · press ${keyLabel(ADD_KEY)} to add one`);
   } else if (stackOpen) {
     stackOpen = stackPeek = false;
     render();
@@ -224,7 +234,14 @@ async function addBookmark() {
   syncChapters();
   render();
   flashStrip(time);
-  overlay.postMessage("added", { thumb, label: `Bookmarked ${formatTime(time)}` });
+  // The card sits where the stack opens; an open stack shows the new bookmark itself.
+  if (!stackOpen) {
+    overlay.postMessage("added", {
+      thumb,
+      label: `Bookmarked ${formatTime(time)}`,
+      hint: `Press ${keyLabel(SHOW_KEY)} to see bookmarks`,
+    });
+  }
   makeMissingClips();
 }
 
@@ -236,8 +253,8 @@ function removeBookmark(id) {
   flashStrip();
 }
 
-menu.addItem(menu.item("Add Bookmark", addBookmark, { keyBinding: "b" }));
-menu.addItem(menu.item("Show Bookmarks", toggleStack, { keyBinding: "Shift+b" }));
+menu.addItem(menu.item("Add Bookmark", addBookmark, { keyBinding: ADD_KEY }));
+menu.addItem(menu.item("Show Bookmarks", toggleStack, { keyBinding: SHOW_KEY }));
 
 function setUpWindow() {
   overlay.loadFile("overlay.html");
