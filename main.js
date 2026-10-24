@@ -27,6 +27,8 @@ let stackOpen = false; // the thumbnail stack (SHOW_KEY)
 let stackPeek = false; // opened automatically with the video; closes itself unless hovered
 let videoFile = null; // local path of the playing video, for ffmpeg; null for streams
 let overlayListening = false;
+let overlayReady = false; // the overlay page has loaded and can receive messages
+let sentMedia = new Set(); // thumbnails/clips the overlay page already holds: "<id>:thumb"
 let makingClips = false;
 let windowFocused = true; // a new window opens focused; "iina.window-main.changed" keeps it current
 
@@ -55,20 +57,29 @@ function formatTime(sec) {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+// Thumbnails and clips are large (about 90 KB per bookmark), and every message to the overlay
+// is passed as text, so each is sent once; the page keeps them. Opening the stack then sends a
+// few hundred bytes, and the page has its cards built already, even while hidden.
+function withMedia(b, kind, item) {
+  const key = `${b.id}:${kind}`;
+  if (b[kind] && !sentMedia.has(key)) {
+    item[kind] = b[kind];
+    sentMedia.add(key);
+  }
+}
+
 function render() {
   if (!bookmarks.length) stackOpen = false;
+  if (!overlayReady) return;
   overlay.postMessage("stack", {
     open: stackOpen,
     peek: stackPeek,
-    items: stackOpen
-      ? bookmarks.map((b) => ({
-          id: b.id,
-          time: b.time,
-          thumb: b.thumb,
-          clip: b.clip || null,
-          label: formatTime(b.time),
-        }))
-      : [],
+    items: bookmarks.map((b) => {
+      const item = { id: b.id, time: b.time, label: formatTime(b.time) };
+      withMedia(b, "thumb", item);
+      withMedia(b, "clip", item);
+      return item;
+    }),
   });
 }
 
@@ -304,9 +315,18 @@ menu.addItem(menu.item("Previous Bookmark", forFocusedWindow(() => jumpBookmark(
 menu.addItem(menu.item("Next Bookmark", forFocusedWindow(() => jumpBookmark(1)), { keyBinding: NEXT_KEY }));
 
 function setUpWindow() {
+  overlayReady = false;
   overlay.loadFile("overlay.html");
   overlayListening = false; // loadFile clears overlay listeners
 }
+
+// A freshly loaded page holds nothing yet: send it everything, so the stack is ready to show.
+event.on("iina.plugin-overlay-loaded", () => {
+  overlayReady = true;
+  sentMedia = new Set();
+  listenToOverlay();
+  render();
+});
 
 // A local video is recognized by its content, so its bookmarks follow it when it's renamed or
 // moved: its exact size plus a SHA-256 of its first, middle and last MiB. That's 3 MiB read

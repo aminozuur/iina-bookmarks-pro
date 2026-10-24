@@ -395,36 +395,64 @@
       return video;
     }
 
+    // data: { open, peek, items: [{ id, time, label, thumb?, clip? }] }. Each thumbnail and clip
+    // arrives once; `media` keeps them. Cards are rebuilt only when the bookmarks change, even
+    // while the stack is hidden, so opening it just shows what's already built.
+    const media = {};
+    let builtKey = "";
+
     function renderStack(data) {
+      if (data.items) { // closing from the page itself sends no items
+        for (const b of data.items) {
+          const m = (media[b.id] = media[b.id] || {});
+          if (b.thumb) m.thumb = b.thumb;
+          if (b.clip) m.clip = b.clip;
+        }
+        const key = data.items.map((b) => `${b.id}:${b.label}:${!!media[b.id].thumb}:${!!media[b.id].clip}`).join();
+        if (key !== builtKey) buildCards(data.items, stackWrap.classList.contains("open"));
+        builtKey = key;
+      }
+
+      const opening = data.open && !stackWrap.classList.contains("open");
       stackWrap.classList.toggle("open", data.open);
       peeking = data.open && !!data.peek;
       backdrop.classList.toggle("on", data.open && !peeking);
       clearTimeout(peekTimer);
       if (peeking && !hovering) closePeekIn(PEEK_MS);
-      if (!data.open) {
-        stackIds = []; // cards animate in again next time; old ones stay to fade out
-        return;
-      }
+      if (opening) dropIn([...stack.children]);
+      updateMore();
+    }
+
+    // Replay the cards' drop-in animation, one after another.
+    function dropIn(cards) {
+      cards.forEach((card, i) => {
+        card.style.animation = "none";
+        void card.offsetWidth; // restart the animation
+        card.style.animation = "";
+        card.style.animationDelay = `${i * 30}ms`;
+      });
+    }
+
+    function buildCards(items, visible) {
       const known = new Set(stackIds);
       clipURLs.forEach((url) => URL.revokeObjectURL(url));
       clipURLs = [];
       stack.replaceChildren();
-      data.items.forEach((b, i) => {
+      items.forEach((b) => {
+        const { thumb: thumbSrc, clip } = media[b.id];
         const item = document.createElement("div");
         item.className = "item";
         item.dataset.clickable = "";
-        // animate in only the cards that are new since the last render
-        if (known.has(b.id)) item.style.animation = "none";
-        else item.style.animationDelay = `${i * 30}ms`;
+        item.style.animation = "none"; // dropIn() animates them when the stack opens
         item.onclick = () => {
           iina.postMessage("seek", { time: b.time });
           closeStack(); // you've picked one, so get out of the way
         };
 
-        const thumb = document.createElement(b.thumb ? "img" : "div");
-        if (b.thumb) {
+        const thumb = document.createElement(thumbSrc ? "img" : "div");
+        if (thumbSrc) {
           thumb.onload = updateMore; // card heights are only known once images load
-          thumb.src = b.thumb;
+          thumb.src = thumbSrc;
         } else {
           thumb.className = "blank";
         }
@@ -445,12 +473,13 @@
         };
 
         item.append(thumb);
-        if (b.clip) item.append(clipPlayer(item, b.clip));
+        if (clip) item.append(clipPlayer(item, clip));
         item.append(time, remove);
         stack.append(item);
       });
-      stackIds = data.items.map((b) => b.id);
-      updateMore();
+      // a bookmark added while the stack is showing drops in; the rest stay put
+      if (visible) dropIn([...stack.children].filter((_, i) => !known.has(items[i].id)));
+      stackIds = items.map((b) => b.id);
     }
 
     stackWrap.addEventListener("wheel", (e) => {
