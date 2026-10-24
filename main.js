@@ -75,7 +75,7 @@ function render() {
   overlay.postMessage("stack", {
     open: stackOpen,
     peek: stackPeek,
-    keys: { prev: keyParts(PREV_KEY), next: keyParts(NEXT_KEY) },
+    keys: { prev: keyParts(PREV_KEY), next: keyParts(NEXT_KEY), library: keyParts(LIBRARY_KEY) },
     items: bookmarks.map((b) => {
       const item = { id: b.id, time: b.time, label: formatTime(b.time) };
       withMedia(b, "thumb", item);
@@ -93,6 +93,7 @@ function listenToOverlay() {
   overlay.onMessage("remove", ({ id }) => removeBookmark(id));
   overlay.onMessage("stack-closed", () => (stackOpen = stackPeek = false));
   overlay.onMessage("jump", ({ direction }) => jumpBookmark(direction)); // the stack stays open
+  overlay.onMessage("show-library", () => standaloneWindow.isOpen() || toggleLibrary());
   overlay.onMessage("toggle-pause", () => (core.status.paused ? core.resume() : core.pause()));
   overlayListening = true;
 }

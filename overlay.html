@@ -101,7 +101,7 @@
     }
     #card-hint { padding: 2px 2px 1px; font-size: 11px; opacity: 0.75; }
     /* a keycap, so the shortcut reads as a key to press */
-    #card-hint kbd, #nav kbd {
+    #card-hint kbd, #nav kbd, #library-btn kbd {
       display: inline-block;
       padding: 0 4px;
       border: 1px solid rgba(255, 255, 255, 0.7);
@@ -152,13 +152,31 @@
       text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7), 0 0 10px rgba(0, 0, 0, 0.35);
       pointer-events: none; /* only the two buttons take clicks; between them closes the stack */
     }
-    /* the Previous / Next buttons and the scroll arrow share one look */
-    #nav > span, #more {
+    /* full-width button below Previous / Next: opens the library window */
+    #library-btn {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      height: 32px;
+      margin-top: 44px; /* below the 28px Previous / Next row and its 8px gap */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #fff;
+      font: 500 11px ui-monospace, "SF Mono", Menlo, monospace;
+      text-transform: uppercase;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7), 0 0 10px rgba(0, 0, 0, 0.35);
+    }
+    #library-btn > * { pointer-events: none; }
+    /* the Previous / Next buttons, the scroll arrow and the library button share one look */
+    #library-btn, #nav > span, #more {
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.18);
       cursor: pointer;
     }
-    #nav > span:hover, #more:hover { background: rgba(255, 255, 255, 0.3); }
+    #library-btn:hover, #nav > span:hover, #more:hover { background: rgba(255, 255, 255, 0.3); }
     #nav > span {
       padding: 3px 5px;
       pointer-events: auto;
@@ -297,6 +315,7 @@
       </div>
       <span id="nav-next" data-clickable></span>
     </div>
+    <div id="library-btn" data-clickable></div>
   </div>
   <div id="card">
     <img id="card-thumb" alt="">
@@ -443,6 +462,10 @@
     // data.keys: { prev: ["J"], next: ["K"] }, from PREV_KEY / NEXT_KEY in main.js
     document.getElementById("nav-prev").onclick = () => iina.postMessage("jump", { direction: -1 });
     document.getElementById("nav-next").onclick = () => iina.postMessage("jump", { direction: 1 });
+    document.getElementById("library-btn").onclick = () => {
+      closeStack();
+      iina.postMessage("show-library");
+    };
 
     function renderNav(keys) {
       const hint = (el, parts, word) => {
@@ -452,6 +475,7 @@
       };
       hint(document.getElementById("nav-prev"), keys.prev, "Previous");
       hint(document.getElementById("nav-next"), keys.next, "Next");
+      hint(document.getElementById("library-btn"), keys.library, "Show library");
     }
 
     function renderStack(data) {
