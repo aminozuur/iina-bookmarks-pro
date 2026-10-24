@@ -92,17 +92,26 @@ function listenToOverlay() {
   overlay.onMessage("seek", ({ time }) => core.seekTo(time));
   overlay.onMessage("remove", ({ id }) => removeBookmark(id));
   overlay.onMessage("stack-closed", () => (stackOpen = stackPeek = false));
+  overlay.onMessage("idle", () => stackOpen || overlay.hide());
   overlay.onMessage("jump", ({ direction }) => jumpBookmark(direction)); // the stack stays open
   overlay.onMessage("show-library", () => standaloneWindow.isOpen() || toggleLibrary());
   overlay.onMessage("toggle-pause", () => (core.status.paused ? core.resume() : core.pause()));
   overlayListening = true;
 }
 
+// The overlay is a full-window web view, and every visible one sets the mouse cursor on each
+// move. Left shown all the time it fights other plugins' overlays (their pointer cursors flicker
+// back to an arrow), so the page reports "idle" once the strip, card and stack have all faded
+// out, and the overlay is hidden until something needs it again.
+function showOverlay() {
+  overlay.show();
+}
+
 function openStack(peek) {
   listenToOverlay();
   stackOpen = true;
   stackPeek = peek;
-  overlay.show();
+  showOverlay();
   render();
   flashStrip();
 }
@@ -126,7 +135,7 @@ function countLabel() {
 function flashStrip(highlight, position = core.status.position || 0) {
   const duration = core.status.duration;
   if (!bookmarks.length || !duration) return;
-  overlay.show(); // the page is transparent apart from the strip, which fades itself out
+  showOverlay(); // the page is transparent apart from the strip, which fades itself out
   overlay.postMessage("show", {
     times: bookmarks.map((b) => b.time),
     duration,
@@ -520,13 +529,12 @@ event.on("iina.window-main.changed", (focused) => {
 });
 
 // Show a video's bookmarks for a few seconds once it starts playing.
-// The delay keeps IINA's own file-open messages from covering ours.
 event.on("iina.file-loaded", () => {
   seekIfPending(); // opened from the library
   if (!bookmarks.length) return;
   setTimeout(() => {
     if (bookmarks.length && !stackOpen) openStack(true);
-  }, 1000);
+  }, 0);
 });
 
 // Load during mpv's preload step, before IINA reads the chapter list for the seek bar.

@@ -335,6 +335,18 @@
 
     const percent = (t, duration) => `${Math.min(100, Math.max(0, (t / duration) * 100))}%`;
 
+    // Once the strip, card and stack have all faded out, tell main.js so it can hide the overlay
+    // (a visible overlay takes over the mouse cursor, which breaks other plugins' pointers).
+    let idleTimer;
+    function reportIdleSoon() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        const busy = strip.classList.contains("visible") || card.classList.contains("visible")
+          || stackWrap.classList.contains("open");
+        if (!busy) iina.postMessage("idle");
+      }, 500); // the fades take at most 0.4s
+    }
+
     // data: { times, duration, position, label, highlight }
     function show(data) {
       label.textContent = data.label;
@@ -349,7 +361,10 @@
 
       strip.classList.add("visible");
       clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => strip.classList.remove("visible"), 3000);
+      hideTimer = setTimeout(() => {
+        strip.classList.remove("visible");
+        reportIdleSoon();
+      }, 1500);
     }
 
     // data: { thumb, label, keys } — confirms which frame was just bookmarked.
@@ -368,7 +383,10 @@
 
       card.classList.add("visible");
       clearTimeout(cardTimer);
-      cardTimer = setTimeout(() => card.classList.remove("visible"), 3500); // time to read the hint
+      cardTimer = setTimeout(() => {
+        card.classList.remove("visible");
+        reportIdleSoon();
+      }, 3500); // time to read the hint
     }
 
     // data: { open, items: [{ id, time, label, thumb }] } — the Shift+B stack.
@@ -386,7 +404,7 @@
 
     // In peek mode (a video with bookmarks just opened) the stack closes itself after a few
     // seconds, unless the mouse is over it.
-    const PEEK_MS = 4000;
+    const PEEK_MS = 1500;
     const LEAVE_MS = 1500;
     let peeking = false;
     let hovering = false;
@@ -499,6 +517,7 @@
       if (peeking && !hovering) closePeekIn(PEEK_MS);
       if (opening) dropIn([...stack.children]);
       updateMore();
+      if (!data.open) reportIdleSoon();
     }
 
     // Replay the cards' drop-in animation, one after another.
