@@ -416,7 +416,10 @@
         // animate in only the cards that are new since the last render
         if (known.has(b.id)) item.style.animation = "none";
         else item.style.animationDelay = `${i * 30}ms`;
-        item.onclick = () => iina.postMessage("seek", { time: b.time });
+        item.onclick = () => {
+          iina.postMessage("seek", { time: b.time });
+          closeStack(); // you've picked one, so get out of the way
+        };
 
         const thumb = document.createElement(b.thumb ? "img" : "div");
         if (b.thumb) {
