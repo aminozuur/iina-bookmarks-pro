@@ -26,6 +26,7 @@ let stackPeek = false; // opened automatically with the video; closes itself unl
 let videoFile = null; // local path of the playing video, for ffmpeg; null for streams
 let overlayListening = false;
 let makingClips = false;
+let windowFocused = true; // a new window opens focused; "iina.window-main.changed" keeps it current
 
 // FNV-1a: turns a file path/URL into a short, filesystem-safe key.
 function hash(str) {
@@ -254,8 +255,18 @@ function removeBookmark(id) {
   flashStrip();
 }
 
-menu.addItem(menu.item("Add Bookmark", addBookmark, { keyBinding: ADD_KEY }));
-menu.addItem(menu.item("Show Bookmarks", toggleStack, { keyBinding: SHOW_KEY }));
+// Every IINA window runs its own copy of this plugin, but there is one Plugin menu, holding the
+// shortcuts of whichever window it was last built for. If it's stale, a key press reaches the
+// copy of a window in the background: do nothing there, and have the menu rebuilt.
+function forFocusedWindow(action) {
+  return () => {
+    if (windowFocused) return action();
+    menu.forceUpdate();
+  };
+}
+
+menu.addItem(menu.item("Add Bookmark", forFocusedWindow(addBookmark), { keyBinding: ADD_KEY }));
+menu.addItem(menu.item("Show Bookmarks", forFocusedWindow(toggleStack), { keyBinding: SHOW_KEY }));
 
 function setUpWindow() {
   overlay.loadFile("overlay.html");
@@ -271,6 +282,13 @@ function loadPlaying() {
 }
 
 event.on("iina.window-loaded", setUpWindow);
+
+// IINA rebuilds the menu when a window gets focus; rebuild once more after the switch has
+// settled, so it's this window's shortcuts that end up in it.
+event.on("iina.window-main.changed", (focused) => {
+  windowFocused = focused;
+  if (focused) setTimeout(() => menu.forceUpdate(), 0);
+});
 
 // Show a video's bookmarks for a few seconds once it starts playing.
 // The delay keeps IINA's own file-open messages from covering ours.
