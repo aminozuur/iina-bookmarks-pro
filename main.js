@@ -74,6 +74,7 @@ function render() {
   overlay.postMessage("stack", {
     open: stackOpen,
     peek: stackPeek,
+    keys: { prev: keyParts(PREV_KEY), next: keyParts(NEXT_KEY) },
     items: bookmarks.map((b) => {
       const item = { id: b.id, time: b.time, label: formatTime(b.time) };
       withMedia(b, "thumb", item);

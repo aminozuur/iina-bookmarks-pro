@@ -97,7 +97,7 @@
     }
     #card-hint { padding: 2px 2px 1px; font-size: 11px; opacity: 0.75; }
     /* a keycap, so the shortcut reads as a key to press */
-    #card-hint kbd {
+    #card-hint kbd, #nav kbd {
       display: inline-block;
       padding: 0 4px;
       border: 1px solid rgba(255, 255, 255, 0.7);
@@ -130,6 +130,27 @@
       gap: 8px;
     }
     /* shown while more cards are hidden below; clicking it scrolls down */
+    /* below the stack, either side of the scroll arrow: which keys step through bookmarks */
+    #stack-wrap { container-type: inline-size; }
+    #nav {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      height: 28px;
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #fff;
+      font: 500 11px ui-monospace, "SF Mono", Menlo, monospace; /* like the card hint */
+      text-transform: uppercase;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7), 0 0 10px rgba(0, 0, 0, 0.35);
+      pointer-events: none; /* a hint, not a button; clicks here close the stack as elsewhere */
+    }
+    #nav kbd { margin-right: 5px; }
+    /* in a narrow stack, keep just the keycaps so nothing collides with the arrow */
+    @container (max-width: 220px) { #nav .word { display: none; } #nav kbd { margin: 0; } }
     #more {
       position: absolute;
       left: 50%;
@@ -262,6 +283,7 @@
   <div id="backdrop" data-clickable></div>
   <div id="stack-wrap">
     <div id="stack" data-clickable></div>
+    <div id="nav"><span id="nav-prev"></span><span id="nav-next"></span></div>
     <div id="more" data-clickable>
       <svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </div>
@@ -408,7 +430,19 @@
     const media = {};
     let builtKey = "";
 
+    // data.keys: { prev: ["J"], next: ["K"] }, from PREV_KEY / NEXT_KEY in main.js
+    function renderNav(keys) {
+      const hint = (el, parts, word) => {
+        const caps = parts.map((k) => Object.assign(document.createElement("kbd"), { textContent: k }));
+        const label = Object.assign(document.createElement("span"), { className: "word", textContent: word });
+        el.replaceChildren(...caps, label);
+      };
+      hint(document.getElementById("nav-prev"), keys.prev, "Previous");
+      hint(document.getElementById("nav-next"), keys.next, "Next");
+    }
+
     function renderStack(data) {
+      if (data.keys) renderNav(data.keys);
       if (data.items) { // closing from the page itself sends no items
         for (const b of data.items) {
           const m = (media[b.id] = media[b.id] || {});
