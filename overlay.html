@@ -148,11 +148,18 @@
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.15);
     }
+    /* sits on the thumbnail's upper-left corner, mirroring the ✕ on the right */
     .item .time {
-      padding: 5px 2px 1px;
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.6);
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
       font-weight: 500;
-      text-align: center;
+      line-height: 16px;
     }
     .remove {
       position: absolute;
