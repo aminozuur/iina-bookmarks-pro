@@ -191,3 +191,7 @@ mpv.addHook("on_preloaded", 50, loadPlaying);
 // open, so the events above won't fire again. Catch up on both here.
 if (core.window.loaded) setUpWindow();
 if (mpv.getString("path")) loadPlaying();
+
+// A reload also empties IINA's Plugin menu, which holds the B / Shift+B shortcuts, and IINA
+// doesn't rebuild it until the app is refocused. setTimeout runs after the reload has finished.
+setTimeout(() => menu.forceUpdate(), 0);
