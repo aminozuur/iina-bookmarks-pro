@@ -1,6 +1,6 @@
 const { core, event, mpv, overlay, menu, file, utils, console } = iina;
 
-const THUMB_SIZE = 160; // max thumbnail dimension in px
+const THUMB_SIZE = 480; // max thumbnail dimension in px; sharp even when the stack is large
 
 let bookmarks = [];
 let storePath = null;
