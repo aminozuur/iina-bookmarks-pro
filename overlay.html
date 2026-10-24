@@ -77,14 +77,13 @@
       background: rgba(255, 255, 255, 0.15);
     }
     #card img:not([src]) { visibility: hidden; }
-    #card-label { padding: 6px 2px 1px; font-weight: 500; }
-    #card-label::before { content: "●"; color: #ffcc00; margin-right: 6px; }
-    #card-hint {
-      padding: 2px 2px 1px;
+    #card-label, #card-hint {
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-size: 11px;
-      opacity: 0.75;
+      text-align: center;
     }
+    #card-label { padding: 6px 2px 1px; font-weight: 500; }
+    #card-label::before { content: "✅"; margin-right: 6px; font-family: -apple-system, sans-serif; }
+    #card-hint { padding: 2px 2px 1px; font-size: 11px; opacity: 0.75; }
     #stack-wrap {
       position: absolute;
       top: 48px; /* below IINA's title bar */
