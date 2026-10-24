@@ -28,6 +28,7 @@
       color: #fff;
       opacity: 0;
       transition: opacity 0.4s;
+      pointer-events: none;
     }
     #strip.visible { opacity: 1; }
     #label { white-space: nowrap; font-weight: 500; }
@@ -64,6 +65,7 @@
       opacity: 0;
       transform: translateX(12px);
       transition: opacity 0.3s, transform 0.3s;
+      pointer-events: none; /* never block clicks on the stack, even when they overlap */
     }
     #card.visible { opacity: 1; transform: none; }
     #card img {
@@ -121,16 +123,19 @@
       right: 10px;
       width: 20px;
       height: 20px;
-      border: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       border-radius: 50%;
-      background: rgba(0, 0, 0, 0.6);
+      background: rgba(250, 110, 90, 0.55);
       color: #fff;
-      font-size: 11px;
-      line-height: 20px;
       opacity: 0;
       cursor: pointer;
+      transition: background 0.15s;
     }
+    .remove svg { width: 8px; height: 8px; pointer-events: none; } /* clicks land on .remove itself */
     .item:hover .remove { opacity: 1; }
+    .remove:hover { background: rgb(250, 110, 90); }
     @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
     #head {
       position: absolute;
@@ -229,7 +234,9 @@
         remove.className = "remove";
         remove.dataset.clickable = "";
         remove.title = "Remove bookmark";
-        remove.textContent = "✕";
+        // an SVG cross centers exactly, unlike the ✕ glyph, whose position depends on the font
+        remove.innerHTML =
+          '<svg viewBox="0 0 8 8"><path d="M1 1l6 6M7 1L1 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
         remove.onclick = (e) => {
           e.stopPropagation();
           iina.postMessage("remove", { id: b.id });
