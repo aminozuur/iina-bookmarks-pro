@@ -361,6 +361,15 @@ async function locateVideo({ key }) {
   sendLibrary();
 }
 
+// The library page has already taken the card away; this makes it stick.
+function deleteFromLibrary(key, id) {
+  if (key === storePath) return removeBookmark(id); // the playing video: also updates the stack and chapters
+  const store = readStore(key);
+  store.bookmarks = store.bookmarks.filter((b) => b.id !== id);
+  if (store.bookmarks.length) file.write(key, JSON.stringify(store));
+  else file.delete(key); // nothing left for this video
+}
+
 function toggleLibrary() {
   if (standaloneWindow.isOpen()) return standaloneWindow.close();
   standaloneWindow.loadFile("library.html"); // also clears the listeners below, so add them after
@@ -370,6 +379,7 @@ function toggleLibrary() {
   standaloneWindow.onMessage("open", openFromLibrary);
   standaloneWindow.onMessage("locate", locateVideo);
   standaloneWindow.onMessage("close", () => standaloneWindow.close());
+  standaloneWindow.onMessage("remove", ({ key, id }) => deleteFromLibrary(key, id));
   standaloneWindow.onMessage("clip", ({ key, id }) => {
     const b = readStore(key).bookmarks.find((b) => b.id === id);
     standaloneWindow.postMessage("clip", { key, id, clip: b?.clip || null });

@@ -89,7 +89,7 @@
       cursor: pointer;
     }
     .card:hover { background: var(--card-hover); }
-    .card > * { pointer-events: none; }
+    .card > :not(.remove) { pointer-events: none; }
     .card img, .card .blank, .card video {
       display: block;
       width: 100%;
@@ -106,6 +106,7 @@
       opacity: 0;
     }
     .card video.playing { opacity: 1; }
+    .time, .remove { z-index: 1; } /* above the clip while it plays */
     .time {
       position: absolute;
       top: 9px;
@@ -117,8 +118,47 @@
       font: 500 11px var(--mono);
       line-height: 16px;
     }
+    /* the delete button: the same X, hover label and click area as in the stack (overlay.html) */
+    .remove {
+      position: absolute;
+      top: 9px;
+      right: 9px;
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(250, 110, 90, 0.55);
+      color: #fff;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .remove svg { width: 8px; height: 8px; pointer-events: none; }
+    .card:hover .remove { opacity: 1; }
+    .remove:hover { background: rgb(250, 110, 90); }
+    .remove::before {
+      content: "Delete";
+      position: absolute;
+      right: calc(100% + 6px);
+      top: 50%;
+      transform: translateY(-50%);
+      display: none;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: rgb(250, 110, 90);
+      font: 500 10px var(--mono);
+      line-height: 14px;
+      text-transform: uppercase;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .remove:hover::before { display: block; }
+    /* 14px of invisible click area inward, up to the card's edge on the top and right */
+    .remove::after { content: ""; position: absolute; inset: -9px -9px -14px -14px; }
     /* a video that isn't where it was last seen: shown, but it can't be opened until located */
-    .missing .card { opacity: 0.45; cursor: default; }
+    .missing .card { cursor: default; }
+    .missing .card > :not(.remove) { opacity: 0.45; }
     .missing .card:hover { background: var(--card); }
     #empty {
       display: none;
@@ -175,7 +215,18 @@
       img.dataset.thumb = id;
 
       const time = Object.assign(document.createElement("div"), { className: "time", textContent: b.label });
-      el.append(img, time);
+      const remove = document.createElement("div");
+      remove.className = "remove";
+      remove.innerHTML =
+        '<svg viewBox="0 0 8 8"><path d="M1 1l6 6M7 1L1 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+      remove.onclick = (e) => {
+        e.stopPropagation();
+        iina.postMessage("remove", { key: video.key, id: b.id });
+        video.bookmarks = video.bookmarks.filter((x) => x.id !== b.id);
+        if (!video.bookmarks.length) videos = videos.filter((v) => v !== video);
+        render();
+      };
+      el.append(img, time, remove);
       if (!video.exists) return el;
 
       el.onclick = () => iina.postMessage("open", { key: video.key, time: b.time });
