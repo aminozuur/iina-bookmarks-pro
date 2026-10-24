@@ -5,6 +5,8 @@ const THUMB_SIZE = 160; // max thumbnail dimension in px
 let bookmarks = [];
 let storePath = null;
 let fileChapters = []; // the video's own chapters, kept so bookmarks are added alongside them
+let stackOpen = false; // the Shift+B thumbnail stack
+let overlayListening = false;
 
 // FNV-1a: turns a file path/URL into a short, filesystem-safe key.
 function hash(str) {
@@ -26,6 +28,34 @@ function formatTime(sec) {
 
 function render() {
   sidebar.postMessage("bookmarks", bookmarks);
+  if (!bookmarks.length) stackOpen = false;
+  overlay.postMessage("stack", {
+    open: stackOpen,
+    items: stackOpen
+      ? bookmarks.map((b) => ({ id: b.id, time: b.time, thumb: b.thumb, label: formatTime(b.time) }))
+      : [],
+  });
+}
+
+// IINA ignores overlay listeners until the overlay page has loaded, so register on first use.
+function listenToOverlay() {
+  if (overlayListening) return;
+  overlay.setClickable(true); // only elements marked data-clickable take clicks
+  overlay.onMessage("seek", ({ time }) => core.seekTo(time));
+  overlay.onMessage("remove", ({ id }) => removeBookmark(id));
+  overlayListening = true;
+}
+
+function toggleStack() {
+  if (!bookmarks.length) {
+    core.osd("No bookmarks yet · press B to add one");
+    return;
+  }
+  listenToOverlay();
+  stackOpen = !stackOpen;
+  overlay.show();
+  render();
+  if (stackOpen) flashStrip();
 }
 
 function countLabel() {
@@ -76,6 +106,7 @@ function load(url) {
   }
   fileChapters = mpv.getNative("chapter-list") || [];
   if (bookmarks.length) syncChapters();
+  stackOpen = false;
   render();
 }
 
@@ -125,14 +156,12 @@ function removeBookmark(id) {
 }
 
 menu.addItem(menu.item("Add Bookmark", addBookmark, { keyBinding: "b" }));
-menu.addItem(menu.item("Show Bookmarks", () => {
-  sidebar.show();
-  flashStrip();
-}, { keyBinding: "Shift+b" }));
+menu.addItem(menu.item("Show Bookmarks", toggleStack, { keyBinding: "Shift+b" }));
 
 event.on("iina.window-loaded", () => {
   sidebar.loadFile("sidebar.html");
   overlay.loadFile("overlay.html");
+  overlayListening = false; // loadFile clears overlay listeners
 });
 
 // Tell the user a video has bookmarks once it starts playing.

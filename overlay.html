@@ -77,6 +77,61 @@
     #card img:not([src]) { visibility: hidden; }
     #card-label { padding: 6px 2px 1px; font-weight: 500; }
     #card-label::before { content: "●"; color: #ffcc00; margin-right: 6px; }
+    #stack {
+      position: absolute;
+      top: 48px; /* below IINA's title bar */
+      left: 16px;
+      width: 176px;
+      max-height: calc(100% - 180px); /* stays clear of the strip and controller */
+      overflow-y: auto;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      scrollbar-width: none;
+    }
+    #stack::-webkit-scrollbar { display: none; }
+    #stack.open { display: flex; }
+    .item {
+      position: relative;
+      flex: none;
+      padding: 6px;
+      border-radius: 10px;
+      background: rgba(20, 20, 20, 0.6);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      color: #fff;
+      cursor: pointer;
+      animation: drop 0.25s ease-out both;
+    }
+    .item:hover { background: rgba(50, 50, 50, 0.75); }
+    /* children ignore the pointer so IINA's hit test sees the clickable item itself */
+    .item > :not(.remove) { pointer-events: none; }
+    .item img, .item .blank {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.15);
+    }
+    .item .time { padding: 5px 2px 1px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .remove {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 20px;
+      height: 20px;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      font-size: 11px;
+      line-height: 20px;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .item:hover .remove { opacity: 1; }
+    @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
     #head {
       position: absolute;
       top: -3px;
@@ -89,6 +144,7 @@
   </style>
 </head>
 <body>
+  <div id="stack" data-clickable></div>
   <div id="card">
     <img id="card-thumb" alt="">
     <div id="card-label"></div>
@@ -139,8 +195,55 @@
       cardTimer = setTimeout(() => card.classList.remove("visible"), 2500);
     }
 
+    // data: { open, items: [{ id, time, label, thumb }] } — the Shift+B stack.
+    const stack = document.getElementById("stack");
+    let stackIds = [];
+
+    function renderStack(data) {
+      stack.classList.toggle("open", data.open);
+      if (!data.open) {
+        stack.replaceChildren();
+        stackIds = [];
+        return;
+      }
+      const known = new Set(stackIds);
+      stack.replaceChildren();
+      data.items.forEach((b, i) => {
+        const item = document.createElement("div");
+        item.className = "item";
+        item.dataset.clickable = "";
+        // animate in only the cards that are new since the last render
+        if (known.has(b.id)) item.style.animation = "none";
+        else item.style.animationDelay = `${i * 30}ms`;
+        item.onclick = () => iina.postMessage("seek", { time: b.time });
+
+        const thumb = document.createElement(b.thumb ? "img" : "div");
+        if (b.thumb) thumb.src = b.thumb;
+        else thumb.className = "blank";
+
+        const time = document.createElement("div");
+        time.className = "time";
+        time.textContent = b.label;
+
+        const remove = document.createElement("button");
+        remove.className = "remove";
+        remove.dataset.clickable = "";
+        remove.title = "Remove bookmark";
+        remove.textContent = "✕";
+        remove.onclick = (e) => {
+          e.stopPropagation();
+          iina.postMessage("remove", { id: b.id });
+        };
+
+        item.append(thumb, time, remove);
+        stack.append(item);
+      });
+      stackIds = data.items.map((b) => b.id);
+    }
+
     iina.onMessage("show", show);
     iina.onMessage("added", added);
+    iina.onMessage("stack", renderStack);
   </script>
 </body>
 </html>

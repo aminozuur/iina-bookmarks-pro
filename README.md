@@ -1,6 +1,8 @@
 # Bookmarks for IINA
 
-Press **B** during playback to bookmark the current position. Each bookmark has a small thumbnail. Press **Shift+B** (or choose **Plugin → Show Bookmarks**) to open the list in the Plugins sidebar: click a bookmark to jump to it, or hover and click ✕ to delete it.
+Press **B** during playback to bookmark the current position. A card in the upper-right corner shows the frame you bookmarked.
+
+Press **Shift+B** (or choose **Plugin → Show Bookmarks**) to show all bookmarks as a stack of thumbnails in the upper-left corner. Click a thumbnail to jump to it, or hover and click ✕ to delete it. Press **Shift+B** again to hide the stack. The same list is also available in IINA's Plugins sidebar.
 
 When you open a video that has bookmarks, a message says how many there are, and a thin strip over the video marks where each one is. The strip fades out after a few seconds. It also appears when you add or remove a bookmark, or press **Shift+B**.
 
@@ -13,7 +15,7 @@ Bookmarks are saved for each video as JSON in the plugin's data folder, under a 
 - `Info.json`: plugin manifest (sidebar tab and permissions)
 - `main.js`: the shortcut, thumbnail capture, storage and seeking
 - `sidebar.html`: the sidebar list
-- `overlay.html`: the bookmark strip shown over the video
+- `overlay.html`: everything drawn over the video: the bookmark strip, the "bookmarked" card and the thumbnail stack
 
 Thumbnails are taken with mpv's `screenshot-to-file`, then resized and base64-encoded with the `sips` and `base64` tools that ship with macOS. Nothing else needs to be installed.
 
