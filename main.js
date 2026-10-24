@@ -383,6 +383,7 @@ async function locateVideo({ key }) {
 // The library page has already taken the card away; this makes it stick.
 function deleteFromLibrary(key, id) {
   if (key === storePath) return removeBookmark(id); // the playing video: also updates the stack and chapters
+  playTrashSound();
   const store = readStore(key);
   store.bookmarks = store.bookmarks.filter((b) => b.id !== id);
   if (store.bookmarks.length) file.write(key, JSON.stringify(store));
@@ -413,7 +414,26 @@ function toggleLibrary() {
   standaloneWindow.open();
 }
 
+// Finder's "move to trash" sound, played like Finder plays it: only when the Mac's "Play user
+// interface sound effects" setting is on, at the alert volume. The settings are read once.
+const TRASH_SOUND = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/finder/move to trash.aif";
+let trashVolume = 0;
+
+async function readSoundSettings() {
+  const read = (key) => utils.exec("/usr/bin/defaults", ["read", "-g", key]).catch(() => ({ status: 1 }));
+  const [uiSounds, alertVolume] = await Promise.all([read("com.apple.sound.uiaudio.enabled"), read("com.apple.sound.beep.volume")]);
+  const enabled = uiSounds.status !== 0 || uiSounds.stdout.trim() !== "0"; // unset means on
+  const volume = alertVolume.status === 0 ? parseFloat(alertVolume.stdout) : 1;
+  trashVolume = enabled && utils.fileInPath(TRASH_SOUND) ? (Number.isFinite(volume) ? volume : 1) : 0;
+}
+readSoundSettings();
+
+function playTrashSound() {
+  if (trashVolume > 0) utils.exec("/usr/bin/afplay", ["-v", String(trashVolume), TRASH_SOUND]).catch(() => {});
+}
+
 function removeBookmark(id) {
+  playTrashSound();
   bookmarks = bookmarks.filter((b) => b.id !== id);
   save();
   syncChapters();
