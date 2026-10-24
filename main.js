@@ -91,6 +91,7 @@ function listenToOverlay() {
   overlay.onMessage("seek", ({ time }) => core.seekTo(time));
   overlay.onMessage("remove", ({ id }) => removeBookmark(id));
   overlay.onMessage("stack-closed", () => (stackOpen = stackPeek = false));
+  overlay.onMessage("jump", ({ direction }) => jumpBookmark(direction)); // the stack stays open
   overlay.onMessage("toggle-pause", () => (core.status.paused ? core.resume() : core.pause()));
   overlayListening = true;
 }

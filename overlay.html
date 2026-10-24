@@ -146,8 +146,16 @@
       font: 500 11px ui-monospace, "SF Mono", Menlo, monospace; /* like the card hint */
       text-transform: uppercase;
       text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7), 0 0 10px rgba(0, 0, 0, 0.35);
-      pointer-events: none; /* a hint, not a button; clicks here close the stack as elsewhere */
+      pointer-events: none; /* only the two buttons take clicks; between them closes the stack */
     }
+    #nav > span {
+      padding: 3px 5px;
+      border-radius: 6px;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    #nav > span:hover { background: rgba(255, 255, 255, 0.18); }
+    #nav > span > * { pointer-events: none; } /* IINA's hit test should see the button itself */
     #nav kbd { margin-right: 5px; }
     /* in a narrow stack, keep just the keycaps so nothing collides with the arrow */
     @container (max-width: 220px) { #nav .word { display: none; } #nav kbd { margin: 0; } }
@@ -283,7 +291,7 @@
   <div id="backdrop" data-clickable></div>
   <div id="stack-wrap">
     <div id="stack" data-clickable></div>
-    <div id="nav"><span id="nav-prev"></span><span id="nav-next"></span></div>
+    <div id="nav"><span id="nav-prev" data-clickable></span><span id="nav-next" data-clickable></span></div>
     <div id="more" data-clickable>
       <svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </div>
@@ -431,6 +439,9 @@
     let builtKey = "";
 
     // data.keys: { prev: ["J"], next: ["K"] }, from PREV_KEY / NEXT_KEY in main.js
+    document.getElementById("nav-prev").onclick = () => iina.postMessage("jump", { direction: -1 });
+    document.getElementById("nav-next").onclick = () => iina.postMessage("jump", { direction: 1 });
+
     function renderNav(keys) {
       const hint = (el, parts, word) => {
         const caps = parts.map((k) => Object.assign(document.createElement("kbd"), { textContent: k }));
