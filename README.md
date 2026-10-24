@@ -6,6 +6,8 @@ Press **N** (or choose **Plugin → Show Bookmarks**) to show all bookmarks as a
 
 Press **K** to jump to the next bookmark (after the last one it starts over at the first) and **J** to jump to the previous one. Pressing **J** right after a bookmark skips back past it, like "previous track". The shortcuts are set at the top of `main.js`.
 
+Press **L** (or choose **Plugin → Bookmark Library**) to open a window with the bookmarks of every video, most recently watched first. Search by video name, hover a thumbnail to play its clip, and click one to open that video at that moment. A video that has moved since you last opened it is shown dimmed with a **Locate…** button: pick the file, and the plugin checks its fingerprint to make sure it's the same video. Videos bookmarked before the library existed show their names once you've opened them again, or once you locate them.
+
 If [ffmpeg](https://ffmpeg.org) is installed (for example with `brew install ffmpeg`), hovering a thumbnail plays a short, silent clip of the 5 seconds after the bookmark. ffmpeg cuts it straight from the video file in the background, so playback is never paused or touched. Bookmarks made before ffmpeg was installed get their clip the next time their video opens. Without ffmpeg, bookmarks just show their still thumbnail.
 
 When you open a video that has bookmarks, the thumbnail stack appears for a few seconds, and stays as long as the mouse is over it. A thin strip near the bottom of the video also marks where each bookmark is, then fades out. It also appears when you add or remove a bookmark, or press **N**.
@@ -18,6 +20,7 @@ Bookmarks are saved for each video as JSON in the plugin's data folder. A local 
 
 - `Info.json`: plugin manifest and permissions
 - `main.js`: the shortcut, thumbnail capture, storage and seeking
+- `library.html`: the library window
 - `overlay.html`: everything drawn over the video: the bookmark strip, the "bookmarked" card and the thumbnail stack
 
 Thumbnails are taken with mpv's `screenshot-to-file`, then resized and base64-encoded with the `sips` and `base64` tools that ship with macOS. Nothing else needs to be installed.

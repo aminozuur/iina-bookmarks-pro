@@ -1,10 +1,11 @@
-const { core, event, mpv, overlay, menu, file, utils, console } = iina;
+const { core, event, mpv, overlay, standaloneWindow, menu, file, utils, console } = iina;
 
 // Change the shortcuts here; menus and on-screen hints follow. Format: mpv key names.
 const ADD_KEY = "b";
 const SHOW_KEY = "n"; // sits right next to B
 const PREV_KEY = "j"; // J and K: previous and next, side by side
 const NEXT_KEY = "k";
+const LIBRARY_KEY = "l";
 
 const THUMB_SIZE = 480; // max thumbnail dimension in px; sharp even when the stack is large
 const CLIP_WIDTH = 320; // hover-preview clips are small to keep storage low
@@ -134,8 +135,12 @@ function flashStrip(highlight, position = core.status.position || 0) {
   });
 }
 
+// A video's file: { video: { path, name, lastOpened }, bookmarks: [...] }. `video` says where
+// the file was last seen, for the library; it's refreshed every time the video opens.
+let videoInfo = null;
+
 function save() {
-  if (storePath) file.write(storePath, JSON.stringify(bookmarks));
+  if (storePath) file.write(storePath, JSON.stringify({ video: videoInfo, bookmarks }));
 }
 
 // Expose bookmarks to mpv as chapters, so IINA draws them as ticks on the seek bar.
@@ -156,29 +161,31 @@ function syncChapters() {
 }
 
 function readStore(path) {
-  if (!path || !file.exists(path)) return [];
+  const empty = { video: null, bookmarks: [] };
+  if (!path || !file.exists(path)) return empty;
   try {
-    const saved = JSON.parse(file.read(path)) || [];
-    saved.forEach((b) => delete b.frames); // flipbook previews from earlier versions
-    return saved;
+    const saved = JSON.parse(file.read(path)) || {};
+    // earlier versions saved just the array of bookmarks
+    const store = Array.isArray(saved) ? { video: null, bookmarks: saved } : { ...empty, ...saved };
+    store.bookmarks.forEach((b) => delete b.frames); // flipbook previews from earlier versions
+    return store;
   } catch (e) {
     console.log(`Bookmarks: could not parse ${path}: ${e}`);
-    return [];
+    return empty;
   }
 }
 
 // `legacyPath` is where this video's bookmarks lived when they were keyed by file path;
 // they're moved to `path` the first time the video opens.
-function load(path, legacyPath) {
+function load(path, legacyPath, video) {
   storePath = path;
-  bookmarks = readStore(path);
+  videoInfo = video;
+  bookmarks = readStore(path).bookmarks;
   if (!bookmarks.length && legacyPath && legacyPath !== path) {
-    bookmarks = readStore(legacyPath);
-    if (bookmarks.length) {
-      save();
-      file.delete(legacyPath);
-    }
+    bookmarks = readStore(legacyPath).bookmarks;
+    if (bookmarks.length) file.delete(legacyPath);
   }
+  if (bookmarks.length) save(); // records where the video is now
   // After a plugin reload, mpv still holds the chapters we added last time; drop them.
   fileChapters = (mpv.getNative("chapter-list") || []).filter((c) => !isOwnChapter(c));
   if (bookmarks.length) syncChapters();
@@ -294,6 +301,82 @@ function jumpBookmark(direction) {
   flashStrip(target.time, target.time); // the seek hasn't landed yet, so pass where it's going
 }
 
+// ---- Library: every video's bookmarks, in a window of its own (library.html)
+
+let pendingSeek = null; // { key, time }: where to jump once a video opened from the library loads
+
+function libraryVideos() {
+  return (file.list("@data/", {}) || [])
+    .filter((f) => f.filename.endsWith(".json"))
+    .map((f) => ({ key: `@data/${f.filename}`, ...readStore(`@data/${f.filename}`) }))
+    .filter((v) => v.bookmarks.length)
+    .sort((a, b) => (b.video?.lastOpened || 0) - (a.video?.lastOpened || 0));
+}
+
+// The list goes first, then each video's thumbnails, so the window fills in quickly; clips are
+// only sent when a card is hovered.
+function sendLibrary() {
+  const all = libraryVideos();
+  standaloneWindow.postMessage("videos", all.map(({ key, video, bookmarks: list }) => ({
+    key,
+    name: video?.name || null,
+    path: video?.path || null,
+    exists: !!video?.path && !video.path.includes("://") && file.exists(video.path),
+    lastOpened: video?.lastOpened || 0,
+    bookmarks: list.map((b) => ({ id: b.id, time: b.time, label: formatTime(b.time) })),
+  })));
+  for (const { key, bookmarks: list } of all) {
+    standaloneWindow.postMessage("thumbs", { key, thumbs: Object.fromEntries(list.map((b) => [b.id, b.thumb || null])) });
+  }
+}
+
+function openFromLibrary({ key, time }) {
+  standaloneWindow.close();
+  if (key === storePath) return core.seekTo(time);
+  const { video } = readStore(key);
+  if (!video?.path) return;
+  pendingSeek = { key, time };
+  core.open(video.path);
+}
+
+// A video that moved since it was last opened: the chosen file must have the same fingerprint.
+// Bookmarks from before fingerprints (keyed by the old path) take on the chosen file's.
+async function locateVideo({ key }) {
+  const chosen = await utils.chooseFile("Locate the video", {});
+  if (!chosen) return;
+  const id = await fingerprint(chosen);
+  const target = id ? `@data/video-${id}.json` : null;
+  if (!target || (key.startsWith("@data/video-") && target !== key)) {
+    standaloneWindow.postMessage("note", { key, text: "That's a different video" });
+    return;
+  }
+  const store = readStore(key);
+  const existing = target !== key ? readStore(target).bookmarks : [];
+  const ids = new Set(existing.map((b) => b.id));
+  store.bookmarks = existing.concat(store.bookmarks.filter((b) => !ids.has(b.id))).sort((a, b) => a.time - b.time);
+  store.video = { path: chosen, name: chosen.split("/").pop(), lastOpened: store.video?.lastOpened || Date.now() };
+  file.write(target, JSON.stringify(store));
+  if (target !== key) file.delete(key);
+  if (target === storePath) bookmarks = store.bookmarks; // it's the video that's playing
+  sendLibrary();
+}
+
+function toggleLibrary() {
+  if (standaloneWindow.isOpen()) return standaloneWindow.close();
+  standaloneWindow.loadFile("library.html"); // also clears the listeners below, so add them after
+  standaloneWindow.setProperty({ title: "Bookmark Library" });
+  standaloneWindow.setFrame(960, 680);
+  standaloneWindow.onMessage("ready", sendLibrary);
+  standaloneWindow.onMessage("open", openFromLibrary);
+  standaloneWindow.onMessage("locate", locateVideo);
+  standaloneWindow.onMessage("close", () => standaloneWindow.close());
+  standaloneWindow.onMessage("clip", ({ key, id }) => {
+    const b = readStore(key).bookmarks.find((b) => b.id === id);
+    standaloneWindow.postMessage("clip", { key, id, clip: b?.clip || null });
+  });
+  standaloneWindow.open();
+}
+
 function removeBookmark(id) {
   bookmarks = bookmarks.filter((b) => b.id !== id);
   save();
@@ -316,6 +399,7 @@ menu.addItem(menu.item("Add Bookmark", forFocusedWindow(addBookmark), { keyBindi
 menu.addItem(menu.item("Show Bookmarks", forFocusedWindow(toggleStack), { keyBinding: SHOW_KEY }));
 menu.addItem(menu.item("Previous Bookmark", forFocusedWindow(() => jumpBookmark(-1)), { keyBinding: PREV_KEY }));
 menu.addItem(menu.item("Next Bookmark", forFocusedWindow(() => jumpBookmark(1)), { keyBinding: NEXT_KEY }));
+menu.addItem(menu.item("Bookmark Library", forFocusedWindow(toggleLibrary), { keyBinding: LIBRARY_KEY }));
 
 function setUpWindow() {
   overlayReady = false;
@@ -365,7 +449,8 @@ async function loadPlaying() {
   if (mpv.getString("path") !== path) return; // another video started meanwhile
 
   videoFile = local;
-  load(id ? `@data/video-${id}.json` : urlKey, urlKey);
+  const name = path.split("/").pop();
+  load(id ? `@data/video-${id}.json` : urlKey, urlKey, { path, name, lastOpened: Date.now() });
   makeMissingClips();
 }
 
@@ -381,6 +466,8 @@ event.on("iina.window-main.changed", (focused) => {
 // Show a video's bookmarks for a few seconds once it starts playing.
 // The delay keeps IINA's own file-open messages from covering ours.
 event.on("iina.file-loaded", () => {
+  if (pendingSeek && pendingSeek.key === storePath) core.seekTo(pendingSeek.time); // from the library
+  pendingSeek = null;
   if (!bookmarks.length) return;
   setTimeout(() => {
     if (bookmarks.length && !stackOpen) openStack(true);

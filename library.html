@@ -1,0 +1,290 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f4f5;
+      --text: #1d1d1f;
+      --muted: rgba(0, 0, 0, 0.5);
+      --card: rgba(0, 0, 0, 0.06);
+      --card-hover: rgba(0, 0, 0, 0.12);
+      --field: rgba(0, 0, 0, 0.06);
+      --accent: rgb(250, 110, 90);
+      --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1e;
+        --text: #f2f2f2;
+        --muted: rgba(255, 255, 255, 0.5);
+        --card: rgba(255, 255, 255, 0.06);
+        --card-hover: rgba(255, 255, 255, 0.14);
+        --field: rgba(255, 255, 255, 0.08);
+      }
+    }
+    html, body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--bg);
+    }
+    h1 { margin: 0; font: 600 13px var(--mono); letter-spacing: 0.04em; }
+    #count { flex: 1; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; }
+    #search {
+      width: 220px;
+      padding: 6px 10px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--field);
+      color: inherit;
+      font: 12px var(--mono);
+      outline: none;
+    }
+    main { padding: 0 20px 24px; }
+    section { margin-top: 18px; }
+    .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+    .name {
+      overflow: hidden;
+      font-weight: 600;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .meta { flex: none; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; }
+    .locate {
+      flex: none;
+      margin-left: auto;
+      padding: 3px 9px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #fff;
+      font: 500 11px var(--mono);
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .note { color: var(--accent); font: 11px var(--mono); text-transform: uppercase; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .card {
+      position: relative;
+      padding: 5px;
+      border-radius: 9px;
+      background: var(--card);
+      cursor: pointer;
+    }
+    .card:hover { background: var(--card-hover); }
+    .card > * { pointer-events: none; }
+    .card img, .card .blank, .card video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      border-radius: 6px;
+      background: rgba(127, 127, 127, 0.2);
+    }
+    .card video {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      width: calc(100% - 10px);
+      opacity: 0;
+    }
+    .card video.playing { opacity: 1; }
+    .time {
+      position: absolute;
+      top: 9px;
+      left: 9px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.3);
+      color: #fff;
+      font: 500 11px var(--mono);
+      line-height: 16px;
+    }
+    /* a video that isn't where it was last seen: shown, but it can't be opened until located */
+    .missing .card { opacity: 0.45; cursor: default; }
+    .missing .card:hover { background: var(--card); }
+    #empty {
+      display: none;
+      padding: 80px 20px;
+      color: var(--muted);
+      text-align: center;
+      font: 12px var(--mono);
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BOOKMARKS</h1>
+    <span id="count"></span>
+    <input id="search" placeholder="Search videos" spellcheck="false">
+  </header>
+  <main id="list"></main>
+  <div id="empty"></div>
+  <script>
+    const list = document.getElementById("list");
+    const search = document.getElementById("search");
+    const empty = document.getElementById("empty");
+    let videos = []; // [{ key, name, path, exists, lastOpened, bookmarks: [{ id, time, label }] }]
+    const thumbs = {}; // "<key>|<id>" -> data URI, sent per video after the list
+    const clips = {}; // same keys; fetched from main.js the first time a card is hovered
+    const notes = {}; // key -> message shown next to a video, e.g. after a failed locate
+
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+    function ago(ms) {
+      if (!ms) return "";
+      const minutes = Math.round((Date.now() - ms) / 60000);
+      if (minutes < 60) return minutes <= 1 ? "just now" : `${minutes} min ago`;
+      const hours = Math.round(minutes / 60);
+      if (hours < 24) return plural(hours, "hour") + " ago";
+      return plural(Math.round(hours / 24), "day") + " ago";
+    }
+
+    function blobURL(dataURI) {
+      const [head, base64] = dataURI.split(",");
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      return URL.createObjectURL(new Blob([bytes], { type: head.slice(5, head.indexOf(";")) }));
+    }
+
+    function card(video, b) {
+      const el = document.createElement("div");
+      el.className = "card";
+      const id = `${video.key}|${b.id}`;
+
+      const img = document.createElement(thumbs[id] ? "img" : "div");
+      if (thumbs[id]) img.src = thumbs[id];
+      else img.className = "blank";
+      img.dataset.thumb = id;
+
+      const time = Object.assign(document.createElement("div"), { className: "time", textContent: b.label });
+      el.append(img, time);
+      if (!video.exists) return el;
+
+      el.onclick = () => iina.postMessage("open", { key: video.key, time: b.time });
+
+      // hover: play the clip, fetching it the first time
+      const player = Object.assign(document.createElement("video"), { muted: true, loop: true, playsInline: true });
+      player.addEventListener("playing", () => player.classList.add("playing"));
+      el.append(player);
+      let hovering = false;
+      const play = () => {
+        if (!hovering || !clips[id]) return;
+        if (!player.src) player.src = blobURL(clips[id]);
+        player.currentTime = 0;
+        player.play().catch(() => {});
+      };
+      el.addEventListener("mouseenter", () => {
+        hovering = true;
+        if (clips[id]) play();
+        else if (clips[id] !== null) iina.postMessage("clip", { key: video.key, id: b.id });
+      });
+      el.addEventListener("mouseleave", () => {
+        hovering = false;
+        player.pause();
+        player.classList.remove("playing");
+      });
+      el.playClip = play;
+      return el;
+    }
+
+    function render() {
+      const query = search.value.trim().toLowerCase();
+      const shown = videos.filter((v) => !query || (v.name || "").toLowerCase().includes(query));
+      const total = videos.reduce((n, v) => n + v.bookmarks.length, 0);
+      document.getElementById("count").textContent =
+        `${plural(total, "bookmark")} in ${plural(videos.length, "video")}`;
+
+      list.replaceChildren(...shown.map((v) => {
+        const section = document.createElement("section");
+        section.dataset.key = v.key;
+        if (!v.exists) section.className = "missing";
+
+        const head = document.createElement("div");
+        head.className = "head";
+        const name = Object.assign(document.createElement("div"), {
+          className: "name",
+          textContent: v.name || "Unknown video",
+          title: v.path || "Not opened since the library was added: open it once, or locate it",
+        });
+        const meta = Object.assign(document.createElement("div"), {
+          className: "meta",
+          textContent: [plural(v.bookmarks.length, "bookmark"), v.exists ? ago(v.lastOpened) : "file not found"]
+            .filter(Boolean).join(" · "),
+        });
+        head.append(name, meta);
+        if (notes[v.key]) head.append(Object.assign(document.createElement("span"), { className: "note", textContent: notes[v.key] }));
+        if (!v.exists) {
+          const locate = Object.assign(document.createElement("button"), { className: "locate", textContent: "Locate…" });
+          locate.onclick = () => iina.postMessage("locate", { key: v.key });
+          head.append(locate);
+        }
+
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        grid.append(...v.bookmarks.map((b) => card(v, b)));
+        section.append(head, grid);
+        return section;
+      }));
+
+      empty.style.display = shown.length ? "none" : "block";
+      empty.textContent = videos.length ? "No videos match" : "No bookmarks yet · press B while watching";
+    }
+
+    iina.onMessage("videos", (data) => {
+      videos = data;
+      render();
+    });
+    // thumbnails come per video, so the window fills in quickly without one huge message
+    iina.onMessage("thumbs", ({ key, thumbs: byId }) => {
+      for (const [id, src] of Object.entries(byId)) {
+        thumbs[`${key}|${id}`] = src;
+        const blank = document.querySelector(`[data-thumb="${CSS.escape(`${key}|${id}`)}"]`);
+        if (blank && src) {
+          const img = Object.assign(document.createElement("img"), { src });
+          img.dataset.thumb = blank.dataset.thumb;
+          blank.replaceWith(img);
+        }
+      }
+    });
+    iina.onMessage("clip", ({ key, id, clip }) => {
+      clips[`${key}|${id}`] = clip; // null: this bookmark has no clip, don't ask again
+      document.querySelectorAll(`section[data-key="${CSS.escape(key)}"] .card`).forEach((el) => el.playClip?.());
+    });
+    iina.onMessage("note", ({ key, text }) => {
+      notes[key] = text;
+      render();
+    });
+
+    search.addEventListener("input", render);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (search.value) {
+          search.value = "";
+          render();
+        } else {
+          iina.postMessage("close");
+        }
+      }
+    });
+    iina.postMessage("ready");
+  </script>
+</body>
+</html>
