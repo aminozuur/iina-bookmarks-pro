@@ -354,6 +354,13 @@
     // Not in peek mode: a stack that opened on its own shouldn't eat the first click on the video.
     const backdrop = document.getElementById("backdrop");
     backdrop.onclick = closeStack;
+
+    // A right-click here would otherwise open the web page's own menu ("Reload"). Outside the
+    // cards it does what it does on the video in IINA by default: play / pause.
+    document.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (!e.target.closest(".item")) iina.postMessage("toggle-pause");
+    });
     stack.addEventListener("click", (e) => e.target === stack && !peeking && closeStack()); // gaps between cards
 
     stackWrap.addEventListener("mouseenter", () => {

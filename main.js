@@ -90,6 +90,7 @@ function listenToOverlay() {
   overlay.onMessage("seek", ({ time }) => core.seekTo(time));
   overlay.onMessage("remove", ({ id }) => removeBookmark(id));
   overlay.onMessage("stack-closed", () => (stackOpen = stackPeek = false));
+  overlay.onMessage("toggle-pause", () => (core.status.paused ? core.resume() : core.pause()));
   overlayListening = true;
 }
 
