@@ -1,6 +1,6 @@
 # Bookmarks for IINA
 
-Press **B** during playback to bookmark the current position. A card in the upper-right corner shows the frame you bookmarked.
+Press **B** during playback to bookmark the current position. A card in the upper-left corner shows the frame you bookmarked.
 
 Press **N** (or choose **Plugin → Show Bookmarks**) to show all bookmarks as a stack of thumbnails in the upper-left corner. Click a thumbnail to jump to it, or hover and click ✕ to delete it. Press **N** again to hide the stack.
 
