@@ -59,11 +59,27 @@
     }
     h1 { margin: 0; font: 600 12px var(--mono); letter-spacing: 0.04em; }
     #count { color: var(--muted); font: 11px var(--mono); text-transform: uppercase; }
+    .tools { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .tools .spacer { flex: 1; }
+    .pill {
+      padding: 5px 12px;
+      border: 1px solid var(--hairline);
+      border-radius: 999px;
+      background: var(--field);
+      color: inherit;
+      font: 500 11px var(--mono);
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .pill:hover { border-color: var(--accent); }
+    .toggle { display: flex; align-items: center; gap: 5px; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; }
+    .toggle input { margin: 0; accent-color: var(--accent); }
+    #status { overflow: hidden; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; }
+    #status.error { color: var(--accent); }
     #search {
       display: block;
       width: min(360px, 100%);
       box-sizing: border-box;
-      margin-top: 6px;
       padding: 6px 14px;
       border: 1px solid var(--hairline);
       border-radius: 999px;
@@ -195,8 +211,15 @@
     <div class="titlebar">
       <h1>BOOKMARKS</h1>
       <span id="count"></span>
+      <span id="status"></span>
     </div>
-    <input id="search" placeholder="Search videos" spellcheck="false">
+    <div class="tools">
+      <input id="search" placeholder="Search videos" spellcheck="false">
+      <span class="spacer"></span>
+      <label class="toggle" title="Clips make the file about 4 times bigger; ffmpeg can remake them"><input type="checkbox" id="with-clips">Include clips</label>
+      <button class="pill" id="export">Export</button>
+      <button class="pill" id="import">Import</button>
+    </div>
   </header>
   <main id="list"></main>
   <div id="empty"></div>
@@ -382,6 +405,22 @@
 
     search.addEventListener("input", render);
 
+    // Export / Import: main.js shows the file picker and does the work, then reports back here.
+    const status = document.getElementById("status");
+    document.getElementById("export").onclick = () => {
+      status.textContent = "";
+      iina.postMessage("export", { withClips: document.getElementById("with-clips").checked });
+    };
+    document.getElementById("import").onclick = () => {
+      status.textContent = "";
+      iina.postMessage("import");
+    };
+    iina.onMessage("status", ({ text, error }) => {
+      status.textContent = "· " + text;
+      status.title = text;
+      status.classList.toggle("error", !!error);
+    });
+
     // Dragging the window. This page takes every mouse event, so macOS can't move the window by
     // its top edge; the header does it instead. WebKit counts screen positions from the top of
     // the main screen; main.js turns them into macOS's window position (standaloneWindow.setFrame).
@@ -390,7 +429,7 @@
     // screen position minus its position in the page. The page fills the window, so its height
     // is the window's.
     document.querySelector("header").addEventListener("mousedown", (e) => {
-      if (e.button !== 0 || e.target === search) return;
+      if (e.button !== 0 || e.target.closest("input, button, label")) return;
       e.preventDefault(); // no text selection
       const start = { mouseX: e.screenX, mouseY: e.screenY, left: e.screenX - e.clientX, top: e.screenY - e.clientY };
       let next = null;

@@ -399,6 +399,150 @@ function deleteFromLibrary(key, id) {
   else file.delete(key); // nothing left for this video
 }
 
+// ---- Export / Import (buttons in the library)
+//
+// An export is a zip of the data folder's video files (thumbnails included, as they're stored)
+// plus a manifest.json. Clips are left out unless asked for: ffmpeg remakes them when a video
+// opens. Import only ever adds: bookmarks are merged by id into what's here, nothing is deleted
+// or overwritten. Videos are matched by fingerprint, so this works across Macs.
+
+const EXPORT_FORMAT = "iina-bookmarks";
+const EXPORT_VERSION = 1;
+const VIDEO_FILE = /^(video-[0-9a-f]{8,64}|[0-9a-f]{1,16})\.json$/; // a fingerprint or old URL key
+
+const libraryStatus = (text, error = false) => standaloneWindow.postMessage("status", { text, error });
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+async function run(cmd, args) {
+  const done = await utils.exec(cmd, args).catch((e) => ({ status: 1, stderr: String(e) }));
+  if (done.status !== 0) throw new Error(`${cmd.split("/").pop()} failed: ${done.stderr || done.status}`);
+  return done;
+}
+
+// A fresh, empty folder of our own under @tmp, removed again when `work` is done.
+async function withStaging(name, work) {
+  const dir = utils.resolvePath(`@tmp/${name}-${Date.now()}`);
+  await run("/bin/mkdir", ["-p", dir]);
+  try {
+    return await work(dir);
+  } finally {
+    await run("/bin/rm", ["-rf", dir]).catch(() => {});
+  }
+}
+
+async function exportBookmarks({ withClips }) {
+  const dir = await utils.chooseFile("Choose where to save the export", { chooseDir: true });
+  if (!dir) return;
+  const videos = libraryVideos();
+  if (!videos.length) return libraryStatus("Nothing to export yet", true);
+
+  const now = new Date();
+  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+  let zip = `${dir}/IINA Bookmarks ${date}.zip`;
+  for (let n = 2; file.exists(zip); n++) zip = `${dir}/IINA Bookmarks ${date} ${n}.zip`;
+
+  try {
+    await withStaging("export", async (staging) => {
+      let count = 0;
+      for (const { key, video, bookmarks: list } of videos) {
+        const kept = withClips ? list : list.map(({ clip, ...b }) => b);
+        file.write(`${staging}/${key.slice("@data/".length)}`, JSON.stringify({ video, bookmarks: kept }));
+        count += list.length;
+      }
+      file.write(`${staging}/manifest.json`, JSON.stringify({
+        format: EXPORT_FORMAT,
+        version: EXPORT_VERSION,
+        exportedAt: now.toISOString(),
+        videos: videos.length,
+        bookmarks: count,
+        clips: withClips,
+      }));
+      await run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", staging, zip]);
+      libraryStatus(`Exported ${plural(count, "bookmark")} of ${plural(videos.length, "video")} to ${zip.split("/").pop()}`);
+    });
+  } catch (e) {
+    libraryStatus(`Export failed: ${e.message}`, true);
+  }
+}
+
+// One video's file from an export, or null if it isn't one.
+function readImported(path) {
+  try {
+    const data = JSON.parse(file.read(path));
+    const list = Array.isArray(data) ? data : data?.bookmarks;
+    if (!Array.isArray(list)) return null;
+    const isData = (s, type) => typeof s === "string" && s.startsWith(`data:${type}/`);
+    const bookmarks = list
+      .filter((b) => Number.isFinite(b?.id) && Number.isFinite(b?.time))
+      .map((b) => ({
+        id: b.id,
+        time: b.time,
+        ...(isData(b.thumb, "image") && { thumb: b.thumb }),
+        ...(isData(b.clip, "video") && { clip: b.clip }),
+      }));
+    const v = !Array.isArray(data) && data.video;
+    const video = v && typeof v.path === "string"
+      ? { path: v.path, name: String(v.name || v.path.split("/").pop()), lastOpened: Number(v.lastOpened) || 0 }
+      : null;
+    return { video, bookmarks };
+  } catch (e) {
+    return null;
+  }
+}
+
+async function importBookmarks() {
+  const zip = await utils.chooseFile("Choose a bookmarks export", { allowedFileTypes: ["zip"] });
+  if (!zip) return;
+  try {
+    await withStaging("import", async (staging) => {
+      await run("/usr/bin/ditto", ["-x", "-k", zip, staging]);
+      let manifest = null;
+      try {
+        manifest = JSON.parse(file.read(`${staging}/manifest.json`));
+      } catch (e) {}
+      if (manifest?.format !== EXPORT_FORMAT) throw new Error("that isn't a bookmarks export");
+      if (!(manifest.version <= EXPORT_VERSION)) throw new Error("it was made by a newer version of the plugin");
+
+      // Work out every change first; only write once the whole export has been read.
+      const changes = [];
+      for (const { filename } of file.list(staging, {}) || []) {
+        if (!VIDEO_FILE.test(filename)) continue;
+        const incoming = readImported(`${staging}/${filename}`);
+        if (!incoming?.bookmarks.length) continue;
+        const key = `@data/${filename}`;
+        const existed = file.exists(key);
+        const store = readStore(key);
+        const known = new Set(store.bookmarks.map((b) => b.id));
+        const fresh = incoming.bookmarks.filter((b) => !known.has(b.id));
+        if (!fresh.length) continue; // already all here
+        store.bookmarks = store.bookmarks.concat(fresh).sort((a, b) => a.time - b.time);
+        if (!store.video || (incoming.video && incoming.video.lastOpened > (store.video.lastOpened || 0))) {
+          store.video = incoming.video || store.video;
+        }
+        changes.push({ key, store, existed, added: fresh.length });
+      }
+
+      let added = 0, newVideos = 0, merged = 0;
+      for (const { key, store, existed, added: n } of changes) {
+        file.write(key, JSON.stringify(store));
+        added += n;
+        existed ? merged++ : newVideos++;
+        if (key === storePath) { // the playing video
+          bookmarks = store.bookmarks;
+          syncChapters();
+          render();
+        }
+      }
+      libraryStatus(added
+        ? `Imported ${plural(added, "bookmark")} · ${plural(newVideos, "new video")} · ${merged} merged`
+        : "Nothing new: every bookmark in that export is already here");
+      sendLibrary();
+    });
+  } catch (e) {
+    libraryStatus(`Import failed: ${e.message}. Nothing was changed.`, true);
+  }
+}
+
 function toggleLibrary() {
   if (standaloneWindow.isOpen()) return standaloneWindow.close();
   standaloneWindow.loadFile("library.html"); // also clears the listeners below, so add them after
@@ -411,6 +555,8 @@ function toggleLibrary() {
   });
   standaloneWindow.onMessage("open", openFromLibrary);
   standaloneWindow.onMessage("locate", locateVideo);
+  standaloneWindow.onMessage("export", exportBookmarks);
+  standaloneWindow.onMessage("import", importBookmarks);
   standaloneWindow.onMessage("close", () => standaloneWindow.close());
   // Dragging by the header (library.html). macOS places windows by their bottom-left corner,
   // counted from the bottom of the main screen, the one at (0, 0).
