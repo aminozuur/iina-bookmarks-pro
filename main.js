@@ -580,6 +580,18 @@ async function importBookmarks() {
   }
 }
 
+// Library window settings (for now the thumbnail size). No .json extension, so the library
+// doesn't take it for a video's bookmarks.
+const LIBRARY_PREFS = "@data/library-prefs";
+
+function libraryPrefs() {
+  try {
+    return file.exists(LIBRARY_PREFS) ? JSON.parse(file.read(LIBRARY_PREFS)) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
 function toggleLibrary() {
   if (standaloneWindow.isOpen()) return standaloneWindow.close();
   standaloneWindow.loadFile("library.html"); // also clears the listeners below, so add them after
@@ -587,12 +599,16 @@ function toggleLibrary() {
   standaloneWindow.setProperty({ title: "Bookmark Library", fullSizeContentView: true, hideTitleBar: true });
   standaloneWindow.setFrame(960, 680);
   standaloneWindow.onMessage("ready", () => {
+    standaloneWindow.postMessage("prefs", libraryPrefs());
     sendLibrary();
     sendTrashSound();
   });
   standaloneWindow.onMessage("open", openFromLibrary);
   standaloneWindow.onMessage("locate", locateVideo);
   standaloneWindow.onMessage("export-sizes", exportSizes);
+  standaloneWindow.onMessage("thumb-size", ({ px }) => {
+    if (Number.isFinite(px)) file.write(LIBRARY_PREFS, JSON.stringify({ ...libraryPrefs(), thumbSize: px }));
+  });
   standaloneWindow.onMessage("export", exportBookmarks);
   standaloneWindow.onMessage("import", importBookmarks);
   standaloneWindow.onMessage("close", () => standaloneWindow.close());
