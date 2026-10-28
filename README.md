@@ -4,7 +4,7 @@ Save moments in any video with one key, see them as thumbnails, and jump back wi
 
 ![The bookmark stack over a playing video](docs/stack.webp)
 
-<!-- docs/library.webp: the library window, to be added -->
+![The library window with every bookmarked video](docs/library.webp)
 
 ## Shortcuts
 
