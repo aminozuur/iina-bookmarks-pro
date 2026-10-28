@@ -95,6 +95,7 @@ function listenToOverlay() {
   overlay.onMessage("idle", () => stackOpen || overlay.hide());
   overlay.onMessage("jump", ({ direction }) => jumpBookmark(direction)); // the stack stays open
   overlay.onMessage("show-library", () => standaloneWindow.isOpen() || toggleLibrary());
+  overlay.onMessage("play-trash-sound", playTrashSoundHere);
   overlay.onMessage("toggle-pause", () => (core.status.paused ? core.resume() : core.pause()));
   overlayListening = true;
 }
@@ -418,6 +419,7 @@ function toggleLibrary() {
     if (mainScreen) standaloneWindow.setFrame(null, null, left, mainScreen.frame.height - top - height);
   });
   standaloneWindow.onMessage("remove", ({ key, id }) => deleteFromLibrary(key, id));
+  standaloneWindow.onMessage("play-trash-sound", playTrashSoundHere);
   standaloneWindow.onMessage("clip", ({ key, id }) => {
     const b = readStore(key).bookmarks.find((b) => b.id === id);
     standaloneWindow.postMessage("clip", { key, id, clip: b?.clip || null });
@@ -432,6 +434,11 @@ function toggleLibrary() {
 // in the click that deletes.
 const TRASH_SOUND = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/dock/drag to trash.aif";
 let trashSound = null; // { src: WAV data URI, volume }, or null when sounds are off
+
+// Fallback for a page that can't play the sound itself.
+function playTrashSoundHere() {
+  if (trashSound) utils.exec("/usr/bin/afplay", ["-v", String(trashSound.volume), TRASH_SOUND]).catch(() => {});
+}
 
 async function loadTrashSound() {
   const read = (key) => utils.exec("/usr/bin/defaults", ["read", "-g", key]).catch(() => ({ status: 1 }));

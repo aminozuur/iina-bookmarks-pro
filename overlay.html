@@ -585,19 +585,37 @@
       stack.scrollTop += e.deltaY;
     }, { passive: false });
 
-    // Finder's Cmd+Delete sound, sent once by main.js and kept ready, so it plays the moment
-    // the X is clicked.
-    let trashSound = null;
+    // Finder's Cmd+Delete sound, sent once by main.js. Web Audio keeps it decoded and the audio
+    // output open (opened by the first mouse-down, which the browser requires), so it starts the
+    // moment the X is clicked; an <audio> element reconnects to the output on every play, which
+    // is audibly late. If the page can't play it, main.js plays it with afplay instead.
+    let audio = null;
+    let trashBuffer = null;
+    let trashVolume = 1;
     iina.onMessage("sound", ({ src, volume }) => {
-      trashSound = new Audio(src);
-      trashSound.volume = volume;
-      trashSound.preload = "auto";
-      trashSound.load();
+      trashVolume = volume;
+      try {
+        audio = audio || new AudioContext();
+        const bytes = Uint8Array.from(atob(src.split(",")[1]), (c) => c.charCodeAt(0));
+        audio.decodeAudioData(bytes.buffer).then((buffer) => (trashBuffer = buffer), () => (trashBuffer = null));
+      } catch (e) {
+        audio = null;
+      }
     });
+    addEventListener("mousedown", () => audio?.state === "suspended" && audio.resume(), true);
     function playTrashSound() {
-      if (!trashSound) return;
-      trashSound.currentTime = 0;
-      trashSound.play().catch(() => {});
+      try {
+        if (!audio || !trashBuffer) throw new Error("not ready");
+        if (audio.state !== "running") audio.resume();
+        const source = audio.createBufferSource();
+        const gain = audio.createGain();
+        gain.gain.value = trashVolume;
+        source.buffer = trashBuffer;
+        source.connect(gain).connect(audio.destination);
+        source.start();
+      } catch (e) {
+        iina.postMessage("play-trash-sound"); // afplay: later, but never silent
+      }
     }
 
     iina.onMessage("show", show);
