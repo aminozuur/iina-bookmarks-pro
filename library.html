@@ -383,8 +383,7 @@
       const query = search.value.trim().toLowerCase();
       const shown = videos.filter((v) => !query || (v.name || "").toLowerCase().includes(query));
       const total = videos.reduce((n, v) => n + v.bookmarks.length, 0);
-      document.getElementById("count").textContent = `${total} · ${plural(videos.length, "video")}`;
-      document.getElementById("count").title = `${plural(total, "bookmark")} in ${plural(videos.length, "video")}`;
+      document.getElementById("count").textContent = `${plural(total, "bookmark")} ${plural(videos.length, "video")}`;
 
       list.replaceChildren(...shown.map((v) => {
         const section = document.createElement("section");
