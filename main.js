@@ -441,16 +441,41 @@ function exportSizes() {
   standaloneWindow.postMessage("export-sizes", { full: Math.round(full * 0.75), small: Math.round(small * 0.75) });
 }
 
+// IINA only gives plugins an Open dialog (no file name, an "Open" button), so the export asks
+// with macOS's own Save dialog, through AppleScript. The suggested name comes in as an argument,
+// never spliced into the script. Resolves to the chosen path, or null when cancelled.
+const SAVE_DIALOG = [
+  "on run argv",
+  "activate",
+  'set f to choose file name with prompt "Export bookmarks" default name (item 1 of argv) default location (path to downloads folder)',
+  "return POSIX path of f",
+  "end run",
+];
+
+async function askWhereToSave(name) {
+  const args = SAVE_DIALOG.flatMap((line) => ["-e", line]).concat(name);
+  const done = await utils.exec("/usr/bin/osascript", args).catch((e) => ({ status: 1, stderr: String(e) }));
+  if (done.status === 0) {
+    const chosen = done.stdout.trim();
+    return chosen.toLowerCase().endsWith(".zip") ? chosen : `${chosen}.zip`;
+  }
+  if (/-128/.test(done.stderr || "")) return null; // Cancel
+  throw new Error(`the save dialog failed: ${(done.stderr || "").trim() || done.status}`);
+}
+
 async function exportBookmarks({ withClips }) {
-  const dir = await utils.chooseFile("Choose where to save the export", { chooseDir: true });
-  if (!dir) return;
   const videos = libraryVideos();
   if (!videos.length) return libraryStatus("Nothing to export yet", true);
 
   const now = new Date();
   const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-  let zip = `${dir}/IINA Bookmarks ${date}.zip`;
-  for (let n = 2; file.exists(zip); n++) zip = `${dir}/IINA Bookmarks ${date} ${n}.zip`;
+  let zip;
+  try {
+    zip = await askWhereToSave(`IINA Bookmarks ${date}.zip`);
+  } catch (e) {
+    return libraryStatus(`Export failed: ${e.message}`, true);
+  }
+  if (!zip) return;
 
   try {
     await withStaging("export", async (staging) => {
@@ -468,6 +493,7 @@ async function exportBookmarks({ withClips }) {
         bookmarks: count,
         clips: withClips,
       }));
+      await run("/bin/rm", ["-f", zip]); // the Save dialog already asked before replacing a file
       await run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", staging, zip]);
       libraryStatus(`Exported ${plural(count, "bookmark")} of ${plural(videos.length, "video")} to ${zip.split("/").pop()}`);
     });
