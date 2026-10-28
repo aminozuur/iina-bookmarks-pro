@@ -2,7 +2,9 @@
 
 Bookmarks is a plugin for [IINA](https://iina.io), the video player for Mac.
 
-Press **B** to bookmark a moment in a video. Each bookmark shows a picture of that moment, so you can find it again and jump back with one click. Your bookmarks are saved for each video and are still there the next time you open it.
+Press **B** to bookmark a moment in a video. Each bookmark has a thumb of that moment, so you can find it again and jump back with one click. Your bookmarks are saved for each video and are still there the next time you open it.
+
+**Download clips.** Turn any bookmark into a video file with one click: the 5, 10 or 30 seconds after it, in full quality with sound, saved to your Downloads folder. See [Save a clip](#save-a-clip).
 
 ![The bookmarks of a video, shown on the left side of the player](docs/stack.webp)
 
@@ -24,23 +26,23 @@ You can also find everything in IINA's **Plugin** menu.
 
 ### Bookmark a moment
 
-Press **B** while a video is playing. A small card in the top-left corner shows the picture you saved. The video keeps playing.
+Press **B** while a video is playing. A small card in the top-left corner shows the thumb you saved. The video keeps playing.
 
 ### See your bookmarks
 
-Press **N**. Your bookmarks appear as a column of pictures on the left side of the video.
+Press **N**. Your bookmarks appear as a column of thumbs on the left side of the video.
 
-- **Click** a picture to jump to that moment.
-- **Hover** over a picture to see a short preview of what happens next. This needs ffmpeg (see below).
-- **Click the ✕** on a picture to delete that bookmark.
+- **Click** a thumb to jump to that moment.
+- **Hover** over a thumb to see a short preview of what happens next. This needs ffmpeg (see below).
+- **Click the ✕** on a thumb to delete that bookmark.
 
-**J** and **K** take you to the previous and next bookmark, even when the pictures are hidden. After the last bookmark, **K** starts again at the first one.
+**J** and **K** take you to the previous and next bookmark, even when the thumbs are hidden. After the last bookmark, **K** starts again at the first one.
 
 When you open a video that has bookmarks, they show up for a moment on their own. A thin bar at the bottom also shows where each bookmark is in the video.
 
 ### Save a clip
 
-Hover over a bookmark and point at the **↓** in its corner. Choose **5S**, **10S** or **30S**. A clip of that length, starting at the bookmark, is saved to your **Downloads** folder. It has sound and full picture quality.
+Hover over a bookmark and point at the **↓** in its corner. Choose **5S**, **10S** or **30S**. A clip of that length, starting at the bookmark, is saved to your **Downloads** folder. It has sound and full video quality.
 
 A small note in the corner tells you when the clip is ready. Click the note to see the file in Finder.
 
@@ -53,7 +55,7 @@ This needs ffmpeg (see below).
 Press **L** to open the library. It shows every video you have bookmarked, with the most recently watched at the top.
 
 - **Search** for a video by its name.
-- Use the **slider** to make the pictures bigger or smaller.
+- Use the **slider** to make the thumbs bigger or smaller.
 - **Click** a bookmark to open the video at that moment, in a new window.
 - If a video has been moved, click **Locate…** and show the plugin where it is now.
 
@@ -106,15 +108,15 @@ Everything else works without ffmpeg. If you install it later, your existing boo
 
 Everything stays on your Mac. The plugin never connects to the internet.
 
-Your bookmarks, pictures and previews are saved in IINA's folder for this plugin. Clips you save go to your Downloads folder.
+Your bookmarks, thumbs and previews are saved in IINA's folder for this plugin. Clips you save go to your Downloads folder.
 
 The plugin asks IINA for three permissions:
 
 - **Show OSD**: to show short messages on the video, like "Bookmark 2/6".
-- **Video overlay**: to show the bookmark pictures over the video.
+- **Video overlay**: to show the bookmark thumbs over the video.
 - **File system**: to save your bookmarks, to recognize your videos, and to run ffmpeg.
 
-A backup file has pictures from your videos and the names and locations of your video files. Keep it somewhere private.
+A backup file has thumbs of your videos and the names and locations of your video files. Keep it somewhere private.
 
 ## How the plugin recognizes videos
 
