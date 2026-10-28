@@ -75,3 +75,7 @@ To build an installable `.iinaplgz` package:
 - `main.js`: shortcuts, capturing, storage, fingerprints, export and import
 - `overlay.html`: everything drawn over the video: the card, the stack and the strip
 - `library.html`: the library window
+
+## License
+
+MIT. See [LICENSE](LICENSE).
