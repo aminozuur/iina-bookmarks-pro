@@ -78,31 +78,32 @@
       top: calc(100% + 8px);
       right: 0;
       z-index: 3;
-      width: 340px;
-      padding: 12px;
+      width: min(510px, calc(100vw - 40px));
+      box-sizing: border-box;
+      padding: 18px;
       border: 1px solid var(--hairline);
-      border-radius: 12px;
+      border-radius: 18px;
       background: var(--bg);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     }
     .panel[hidden] { display: none; }
-    .panel-title { font: 600 11px var(--mono); letter-spacing: 0.04em; }
+    .panel-title { font: 600 16px var(--mono); letter-spacing: 0.04em; }
     .option {
       display: block;
       width: 100%;
-      margin-top: 8px;
-      padding: 10px 12px;
-      border: 1px solid var(--hairline);
-      border-radius: 9px;
+      margin-top: 12px;
+      padding: 15px 18px;
+      border: 1.5px solid var(--hairline);
+      border-radius: 13px;
       background: var(--field);
       color: inherit;
       text-align: left;
       cursor: pointer;
     }
-    .option:hover { border-color: var(--accent); }
-    .option-head { display: flex; justify-content: space-between; font: 600 11px var(--mono); text-transform: uppercase; }
+    .option:hover { border-color: var(--text); } /* black, or white in dark mode */
+    .option-head { display: flex; justify-content: space-between; font: 600 16px var(--mono); text-transform: uppercase; }
     .option-head .size { color: var(--muted); font-weight: 400; }
-    .option-text { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .option-text { display: block; margin-top: 6px; color: var(--muted); font-size: 18px; line-height: 1.4; }
     #status { overflow: hidden; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; }
     #status.error { color: var(--accent); }
     #search {
@@ -251,11 +252,11 @@
         <div class="panel-title">EXPORT BOOKMARKS</div>
         <button class="option" data-previews="yes">
           <span class="option-head">Full backup <span class="size" id="size-full"></span></span>
-          <span class="option-text">Everything, including the moving previews that play when you hover a thumbnail.</span>
+          <span class="option-text">Everything, including the preview videos that play when you hover a thumbnail.</span>
         </button>
         <button class="option" data-previews="no">
           <span class="option-head">Small backup <span class="size" id="size-small"></span></span>
-          <span class="option-text">Bookmarks and thumbnails only. The hover previews are made again when each video is opened, on a Mac with ffmpeg installed.</span>
+          <span class="option-text">Bookmarks and thumbnails only. The preview videos are made again when each video is opened, on a Mac with ffmpeg installed.</span>
         </button>
       </div>
     </div>
@@ -455,8 +456,8 @@
       iina.postMessage("export-sizes");
     };
     iina.onMessage("export-sizes", ({ full, small }) => {
-      document.getElementById("size-full").textContent = `about ${mb(full)}`;
-      document.getElementById("size-small").textContent = `about ${mb(small)}`;
+      document.getElementById("size-full").textContent = `~${mb(full)}`;
+      document.getElementById("size-small").textContent = `~${mb(small)}`;
     });
     panel.querySelectorAll(".option").forEach((option) => {
       option.onclick = () => {
