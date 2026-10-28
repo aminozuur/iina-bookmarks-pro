@@ -195,7 +195,7 @@
       cursor: pointer;
     }
     .card:hover { background: var(--card-hover); }
-    .card > :not(.remove) { pointer-events: none; }
+    .card > :not(.remove):not(.download) { pointer-events: none; }
     .card img, .card .blank, .card video {
       display: block;
       width: 100%;
@@ -212,7 +212,7 @@
       opacity: 0;
     }
     .card video.playing { opacity: 1; }
-    .time, .remove { z-index: 1; } /* above the clip while it plays */
+    .time, .remove, .download { z-index: 1; } /* above the clip while it plays */
     .time {
       position: absolute;
       top: 9px;
@@ -262,6 +262,63 @@
     .remove:hover::before { display: block; }
     /* 14px of invisible click area inward, up to the card's edge on the top and right */
     .remove::after { content: ""; position: absolute; inset: -9px -9px -14px -14px; }
+    /* Download: the same ↓ and clip lengths as in the stack (overlay.html) */
+    .download {
+      position: absolute;
+      right: 9px;
+      bottom: 9px;
+      display: flex;
+      flex-direction: row-reverse;
+      gap: 4px;
+      opacity: 0;
+    }
+    .card:hover .download { opacity: 1; }
+    .download > * {
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.45);
+      color: #fff;
+      cursor: pointer;
+    }
+    .download > *:hover { background: #000; }
+    .download .icon { width: 20px; }
+    .download svg { width: 10px; height: 10px; pointer-events: none; }
+    .download .length { display: none; padding: 0 7px; font: 500 10px var(--mono); text-transform: uppercase; }
+    .download:hover .length { display: flex; }
+    #toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 12px;
+      background: rgba(20, 20, 20, 0.8);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      color: #fff;
+      font: 500 11px var(--mono);
+      text-transform: uppercase;
+      white-space: nowrap;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(4px);
+      transition: opacity 0.2s, transform 0.2s, visibility 0.2s;
+    }
+    #toast.visible { opacity: 1; visibility: visible; transform: none; }
+    #toast.done { cursor: pointer; }
+    #toast.done:hover { background: #000; }
+    #toast.error { color: rgb(255, 150, 130); }
+    #toast > * { pointer-events: none; }
+    #toast .show { opacity: 0.6; }
+    #toast svg { width: 11px; height: 11px; flex: none; }
+    .spin { animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     /* a video that isn't where it was last seen: shown, but it can't be opened until located */
     .missing .card { cursor: default; }
     .missing .card > :not(.remove) { opacity: 0.45; }
@@ -305,6 +362,7 @@
   </header>
   <main id="list"></main>
   <div id="empty"></div>
+  <div id="toast"></div>
   <script>
     const list = document.getElementById("list");
     const search = document.getElementById("search");
@@ -355,6 +413,7 @@
         render();
       };
       el.append(img, time, remove);
+      if (video.canDownload && video.exists) el.append(downloadButton(video, b));
       if (!video.exists) return el;
 
       el.onclick = () => iina.postMessage("open", { key: video.key, time: b.time });
@@ -425,6 +484,56 @@
       empty.style.display = shown.length ? "none" : "block";
       empty.textContent = videos.length ? "No videos match" : "No bookmarks yet · press B while watching";
     }
+
+    // ---- Download: ↓ on a card, then 5S / 10S / 30S. main.js saves the clip to Downloads and
+    // reports back; the note in the corner follows it, and once it's saved, clicking the note
+    // shows the file in Finder. (The same as in overlay.html.)
+    const ARROW = '<svg viewBox="0 0 10 10"><path d="M5 1.5v6M2.2 4.8 5 7.6l2.8-2.8M1.5 9h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const CHECK = '<svg viewBox="0 0 11 11"><path d="M2 5.8 4.5 8.2 9 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const SPINNER = '<svg class="spin" viewBox="0 0 11 11"><circle cx="5.5" cy="5.5" r="4.2" fill="none" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.5"/><path d="M5.5 1.3a4.2 4.2 0 0 1 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+    function downloadButton(video, b) {
+      const wrap = document.createElement("div");
+      wrap.className = "download";
+      wrap.onclick = (e) => e.stopPropagation(); // a near miss between the buttons doesn't open the video
+      wrap.append(Object.assign(document.createElement("div"), { className: "icon", innerHTML: ARROW }));
+      for (const seconds of [30, 10, 5]) { // row-reverse: shown 5S 10S 30S ↓, left to right
+        const length = Object.assign(document.createElement("div"), { className: "length", textContent: `${seconds}s` });
+        length.onclick = (e) => {
+          e.stopPropagation();
+          iina.postMessage("download", { key: video.key, id: b.id, seconds });
+        };
+        wrap.append(length);
+      }
+      return wrap;
+    }
+
+    const toast = document.getElementById("toast");
+    const saving = new Set(); // jobs still being saved
+    let toastTimer;
+    let savedPath = null;
+    toast.onclick = () => savedPath && iina.postMessage("reveal", { path: savedPath });
+
+    function showToast(state, text) {
+      toast.className = `visible ${state}`;
+      toast.innerHTML = state === "saving" ? SPINNER : state === "done" ? CHECK : "";
+      toast.append(Object.assign(document.createElement("span"), { textContent: text }));
+      if (state === "done") toast.append(Object.assign(document.createElement("span"), { className: "show", textContent: "· Show" }));
+    }
+
+    iina.onMessage("download", ({ job, state, text, path }) => {
+      clearTimeout(toastTimer);
+      if (state === "saving") saving.add(job);
+      else saving.delete(job);
+      savedPath = state === "done" ? path : null;
+      showToast(state, saving.size > 1 && state === "saving" ? `Saving ${saving.size} clips` : text);
+      if (state === "saving") return;
+      toastTimer = setTimeout(() => {
+        if (saving.size) return showToast("saving", saving.size > 1 ? `Saving ${saving.size} clips` : "Saving clip");
+        toast.classList.remove("visible");
+        savedPath = null;
+      }, state === "done" ? 4000 : 3000);
+    });
 
     iina.onMessage("videos", (data) => {
       videos = data;

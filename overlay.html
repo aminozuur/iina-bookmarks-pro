@@ -215,7 +215,7 @@
     }
     .item:hover { background: rgba(255, 255, 255, 0.2); }
     /* children ignore the pointer so IINA's hit test sees the clickable item itself */
-    .item > :not(.remove) { pointer-events: none; }
+    .item > :not(.remove):not(.download) { pointer-events: none; }
     .item img, .item .blank {
       display: block;
       width: 100%;
@@ -292,6 +292,69 @@
        clicking near the X is enough. Toward the card's edges it stops at the edge (the circle
        sits 10px in), so it never reaches over the card above or the video. */
     .remove::after { content: ""; position: absolute; inset: -10px -10px -14px -14px; }
+    /* Download: a small ↓ on the thumbnail's lower-right corner. Hovering it reveals the clip
+       lengths to its left; the whole row is one hover area, so the mouse can move across. */
+    .download {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      display: flex;
+      flex-direction: row-reverse;
+      gap: 4px;
+      opacity: 0;
+    }
+    .item:hover .download { opacity: 1; }
+    .download > * {
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.45);
+      color: #fff;
+      cursor: pointer;
+    }
+    .download > *:hover { background: #000; }
+    .download .icon { width: 20px; }
+    .download svg { width: 10px; height: 10px; pointer-events: none; }
+    .download .length {
+      display: none;
+      padding: 0 7px;
+      font: 500 10px ui-monospace, "SF Mono", Menlo, monospace;
+      text-transform: uppercase;
+    }
+    .download:hover .length { display: flex; }
+    /* the small note in the upper-right corner while a clip is saved, and once it's done */
+    #toast {
+      position: absolute;
+      top: 44px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 12px;
+      background: rgba(20, 20, 20, 0.45);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      color: #fff;
+      font: 500 11px ui-monospace, "SF Mono", Menlo, monospace;
+      text-transform: uppercase;
+      white-space: nowrap;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-4px);
+      transition: opacity 0.2s, transform 0.2s, visibility 0.2s;
+    }
+    #toast.visible { opacity: 1; visibility: visible; transform: none; }
+    #toast.done { cursor: pointer; }
+    #toast.done:hover { background: #000; }
+    #toast.error { color: rgb(255, 150, 130); }
+    #toast > * { pointer-events: none; }
+    #toast .show { opacity: 0.6; }
+    #toast svg { width: 11px; height: 11px; flex: none; }
+    .spin { animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
     #head {
       position: absolute;
@@ -322,6 +385,7 @@
     <div id="card-label"></div>
     <div id="card-hint"></div>
   </div>
+  <div id="toast"></div>
   <div id="strip">
     <span id="label"></span>
     <div id="track"><div id="head"></div></div>
@@ -342,7 +406,7 @@
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
         const busy = strip.classList.contains("visible") || card.classList.contains("visible")
-          || stackWrap.classList.contains("open");
+          || stackWrap.classList.contains("open") || toast.classList.contains("visible");
         if (!busy) iina.postMessage("idle");
       }, 500); // the fades take at most 0.4s
     }
@@ -498,6 +562,10 @@
 
     function renderStack(data) {
       if (data.keys) renderNav(data.keys);
+      if ("canDownload" in data && data.canDownload !== canDownload) {
+        canDownload = data.canDownload;
+        builtKey = ""; // rebuild the cards with or without the ↓
+      }
       if (data.items) { // closing from the page itself sends no items
         for (const b of data.items) {
           const m = (media[b.id] = media[b.id] || {});
@@ -573,6 +641,7 @@
         item.append(thumb);
         if (clip) item.append(clipPlayer(item, clip));
         item.append(time, remove);
+        if (canDownload) item.append(downloadButton(b));
         stack.append(item);
       });
       // a bookmark added while the stack is showing drops in; the rest stay put
@@ -617,6 +686,66 @@
         iina.postMessage("play-trash-sound"); // afplay: later, but never silent
       }
     }
+
+    // ---- Download: ↓ on a card, then 5S / 10S / 30S. main.js saves the clip to Downloads and
+    // reports back; the note in the corner follows it, and once it's saved, clicking the note
+    // shows the file in Finder.
+    let canDownload = false; // ffmpeg is installed and the video is a local file
+    const ARROW = '<svg viewBox="0 0 10 10"><path d="M5 1.5v6M2.2 4.8 5 7.6l2.8-2.8M1.5 9h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const CHECK = '<svg viewBox="0 0 11 11"><path d="M2 5.8 4.5 8.2 9 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const SPINNER = '<svg class="spin" viewBox="0 0 11 11"><circle cx="5.5" cy="5.5" r="4.2" fill="none" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.5"/><path d="M5.5 1.3a4.2 4.2 0 0 1 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+    function downloadButton(b) {
+      const wrap = document.createElement("div");
+      wrap.className = "download";
+      wrap.dataset.clickable = ""; // the gaps between the buttons, so a near miss doesn't seek
+      wrap.onclick = (e) => e.stopPropagation();
+      const icon = Object.assign(document.createElement("div"), { className: "icon", innerHTML: ARROW });
+      icon.dataset.clickable = "";
+      wrap.append(icon);
+      for (const seconds of [30, 10, 5]) { // row-reverse: shown 5S 10S 30S ↓, left to right
+        const length = Object.assign(document.createElement("div"), { className: "length", textContent: `${seconds}s` });
+        length.dataset.clickable = "";
+        length.onclick = (e) => {
+          e.stopPropagation();
+          iina.postMessage("download", { id: b.id, seconds });
+        };
+        wrap.append(length);
+      }
+      return wrap;
+    }
+
+    const toast = document.getElementById("toast");
+    const saving = new Set(); // jobs still being saved
+    let toastTimer;
+    let savedPath = null;
+    toast.onclick = () => savedPath && iina.postMessage("reveal", { path: savedPath });
+
+    function showToast(state, text) {
+      toast.className = `visible ${state}`;
+      if (state === "done") toast.dataset.clickable = "";
+      else delete toast.dataset.clickable;
+      const icon = state === "saving" ? SPINNER : state === "done" ? CHECK : "";
+      toast.innerHTML = icon;
+      toast.append(Object.assign(document.createElement("span"), { textContent: text }));
+      if (state === "done") toast.append(Object.assign(document.createElement("span"), { className: "show", textContent: "· Show" }));
+    }
+
+    iina.onMessage("download", ({ job, state, text, path }) => {
+      clearTimeout(toastTimer);
+      if (state === "saving") saving.add(job);
+      else saving.delete(job);
+      savedPath = state === "done" ? path : null;
+      showToast(state, saving.size > 1 && state === "saving" ? `Saving ${saving.size} clips` : text);
+      if (state === "saving") return;
+      toastTimer = setTimeout(() => {
+        if (saving.size) return showToast("saving", saving.size > 1 ? `Saving ${saving.size} clips` : "Saving clip");
+        toast.classList.remove("visible");
+        delete toast.dataset.clickable;
+        savedPath = null;
+        reportIdleSoon();
+      }, state === "done" ? 4000 : 3000);
+    });
 
     iina.onMessage("show", show);
     iina.onMessage("added", added);

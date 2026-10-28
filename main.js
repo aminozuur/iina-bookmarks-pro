@@ -75,6 +75,7 @@ function render() {
   overlay.postMessage("stack", {
     open: stackOpen,
     peek: stackPeek,
+    canDownload: canDownload(videoFile),
     keys: { prev: keyParts(PREV_KEY), next: keyParts(NEXT_KEY), library: keyParts(LIBRARY_KEY) },
     items: bookmarks.map((b) => {
       const item = { id: b.id, time: b.time, label: formatTime(b.time) };
@@ -96,6 +97,15 @@ function listenToOverlay() {
   overlay.onMessage("jump", ({ direction }) => jumpBookmark(direction)); // the stack stays open
   overlay.onMessage("show-library", () => standaloneWindow.isOpen() || toggleLibrary());
   overlay.onMessage("play-trash-sound", playTrashSoundHere);
+  overlay.onMessage("download", ({ id, seconds }) => {
+    const b = bookmarks.find((b) => b.id === id);
+    if (!b) return;
+    downloadClip(videoFile, b.time, seconds, (status) => {
+      showOverlay(); // it may have been hidden since; the page fades the note out itself
+      overlay.postMessage("download", status);
+    });
+  });
+  overlay.onMessage("reveal", revealInFinder);
   overlay.onMessage("toggle-pause", () => (core.status.paused ? core.resume() : core.pause()));
   overlayListening = true;
 }
@@ -341,6 +351,89 @@ function jumpBookmark(direction) {
 
 // ---- Library: every video's bookmarks, in a window of its own (library.html)
 
+// ---- Downloading a clip (the ↓ on a card, in the stack and the library)
+//
+// A full-quality copy of the 5, 10 or 30 seconds after a bookmark, with sound, cut by ffmpeg
+// from the video file and saved to Downloads as "<video name> - 15m15s.mp4". Re-encoding makes it
+// start on the bookmarked frame (a plain copy could only start at the keyframe before it).
+const DOWNLOAD_SECONDS = [5, 10, 30];
+// Apple's hardware encoder first: a 30-second 1080p clip takes a few seconds.
+const DOWNLOAD_ENCODERS = [
+  ["-c:v", "h264_videotoolbox", "-q:v", "65"], // constant quality; Apple silicon
+  ["-c:v", "h264_videotoolbox", "-b:v", "12M"], // Intel Macs only take a bitrate
+  ["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"],
+];
+let downloadsFolder = null;
+
+const canDownload = (path) => !!FFMPEG && !!path && !path.includes("://");
+
+async function findDownloadsFolder() {
+  if (downloadsFolder) return downloadsFolder;
+  const asked = await utils.exec("/usr/bin/osascript", ["-e", "POSIX path of (path to downloads folder)"]).catch(() => null);
+  let dir = asked?.status === 0 && asked.stdout.trim();
+  if (!dir) {
+    const home = await utils.exec("/bin/sh", ["-c", 'printf %s "$HOME"']).catch(() => null);
+    dir = home?.status === 0 && home.stdout ? `${home.stdout}/Downloads` : null;
+  }
+  return (downloadsFolder = dir ? dir.replace(/\/$/, "") : null);
+}
+
+// "1h02m15s", "15m15s", "42s": readable, and safe in a file name (Finder shows ":" as "/").
+function fileTime(sec) {
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n) => String(n).padStart(2, "0");
+  if (h) return `${h}h${pad(m)}m${pad(s % 60)}s`;
+  return m ? `${m}m${pad(s % 60)}s` : `${s}s`;
+}
+
+// `post` sends progress to the page that asked: { job, state: "saving" | "done" | "error", ... }
+async function downloadClip(source, time, seconds, post) {
+  const job = Date.now() + Math.random();
+  if (!canDownload(source) || !DOWNLOAD_SECONDS.includes(seconds)) return;
+  post({ job, state: "saving", text: `Saving ${seconds}s clip` });
+  try {
+    if (!file.exists(source)) throw new Error("the video file isn't there anymore");
+    const dir = await findDownloadsFolder();
+    if (!dir) throw new Error("no Downloads folder");
+    const base = `${source.split("/").pop().replace(/\.[^.]+$/, "").replace(/[/:]/g, "-")} - ${fileTime(time)}`;
+    let out = `${dir}/${base}.mp4`;
+    for (let n = 2; file.exists(out); n++) out = `${dir}/${base} (${n}).mp4`;
+    const partial = `${dir}/.${base}.part-${Math.floor(job)}.mp4`; // hidden until it's complete
+    let saved = false;
+    for (const encoder of DOWNLOAD_ENCODERS) {
+      const done = await utils.exec(FFMPEG, [
+        "-v", "error", "-y", "-ss", String(time), "-i", source, "-t", String(seconds),
+        "-map", "0:v:0", "-map", "0:a:0?", "-map_chapters", "-1", "-sn",
+        ...encoder, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart", partial,
+      ]).catch((e) => ({ status: 1, stderr: String(e) }));
+      if (done.status === 0) {
+        saved = true;
+        break;
+      }
+      console.log(`Bookmarks: ffmpeg (${encoder[1]}) failed: ${(done.stderr || "").trim()}`);
+    }
+    // ffmpeg also "succeeds" with an empty file when there's no video left after `time`
+    const size = saved && (await utils.exec("/usr/bin/stat", ["-f", "%z", partial]).catch(() => null));
+    if (!size || size.status !== 0 || Number(size.stdout) < 4096) {
+      await utils.exec("/bin/rm", ["-f", partial]).catch(() => {});
+      throw new Error(saved ? "nothing left to cut after the bookmark" : "ffmpeg could not cut the clip");
+    }
+    await run("/bin/mv", ["-n", partial, out]);
+    post({ job, state: "done", text: "Saved to Downloads", path: out });
+  } catch (e) {
+    console.log(`Bookmarks: could not save the clip: ${e.message || e}`);
+    post({ job, state: "error", text: "Couldn't save the clip" });
+  }
+}
+
+// Clicking the "saved" note: show the clip in Finder (only ever a file in Downloads).
+const revealInFinder = ({ path }) =>
+  downloadsFolder && typeof path === "string" && path.startsWith(`${downloadsFolder}/`) && !path.includes("/../")
+    && utils.exec("/usr/bin/open", ["-R", path]).catch(() => {});
+
 // A video opened from the library plays in a new IINA window, which runs its own copy of this
 // plugin. This note tells that copy where to jump once the video has loaded. (No .json
 // extension, so the library doesn't take it for a video's bookmarks.)
@@ -365,6 +458,7 @@ function sendLibrary() {
     // a stream can always be opened again; a file only if it's still where it was last seen
     exists: !!video?.path && (video.path.includes("://") || file.exists(video.path)),
     lastOpened: video?.lastOpened || 0,
+    canDownload: canDownload(video?.path),
     bookmarks: list.map((b) => ({ id: b.id, time: b.time, label: formatTime(b.time) })),
   })));
   for (const { key, bookmarks: list } of all) {
@@ -648,6 +742,12 @@ function toggleLibrary() {
   });
   standaloneWindow.onMessage("remove", ({ key, id }) => deleteFromLibrary(key, id));
   standaloneWindow.onMessage("play-trash-sound", playTrashSoundHere);
+  standaloneWindow.onMessage("download", ({ key, id, seconds }) => {
+    const { video, bookmarks: list } = readStore(key);
+    const b = list.find((b) => b.id === id);
+    if (b) downloadClip(video?.path, b.time, seconds, (status) => standaloneWindow.postMessage("download", status));
+  });
+  standaloneWindow.onMessage("reveal", revealInFinder);
   standaloneWindow.onMessage("clip", ({ key, id }) => {
     const b = readStore(key).bookmarks.find((b) => b.id === id);
     standaloneWindow.postMessage("clip", { key, id, clip: b?.clip || null });
