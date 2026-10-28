@@ -1,84 +1,163 @@
 # Bookmarks for IINA
 
-Save moments in any video with one key, see them as thumbnails, and jump back with a click. Bookmarks are saved per video, follow the file when you rename or move it, and come with short preview clips.
+Bookmarks is a plugin for [IINA](https://iina.io), the video player for Mac.
 
-![The bookmark stack over a playing video](docs/stack.webp)
+Press **B** to bookmark a moment in a video. Each bookmark shows a picture of that moment, so you can find it again and jump back with one click. Your bookmarks are saved for each video and are still there the next time you open it.
 
-![The library window with every bookmarked video](docs/library.webp)
+![The bookmarks of a video, shown on the left side of the player](docs/stack.webp)
 
-## Shortcuts
+![The library window with all your bookmarked videos](docs/library.webp)
+
+## Keyboard shortcuts
 
 | Key | What it does |
 |---|---|
-| **B** | Bookmark the current moment |
-| **N** | Show or hide the bookmarks of this video |
-| **J** / **K** | Jump to the previous / next bookmark |
-| **L** | Open the library of all bookmarked videos |
+| **B** | Bookmark this moment |
+| **N** | Show or hide this video's bookmarks |
+| **J** | Go to the previous bookmark |
+| **K** | Go to the next bookmark |
+| **L** | Open the library of all your bookmarked videos |
 
-Every action is also in IINA's **Plugin** menu. The keys are free in IINA's default key bindings and can be changed at the top of `main.js`.
+You can also find everything in IINA's **Plugin** menu.
 
-## What it does
+## What you can do
 
-**Bookmark a moment.** Press **B**. A card in the upper-left corner confirms it with the frame you saved. Playback isn't interrupted.
+### Bookmark a moment
 
-**See this video's bookmarks.** Press **N** for a stack of thumbnails on the left. Click one to jump there, hover it to play a short preview, or click its ✕ to delete it. **J** and **K** step through them without opening anything. When you open a video that has bookmarks, the stack shows itself for a few seconds, and a thin strip at the bottom marks where each bookmark is.
+Press **B** while a video is playing. A small card in the top-left corner shows the picture you saved. The video keeps playing.
 
-**Save a clip.** Hover a bookmark and point at the ↓ in its corner, then pick **5S**, **10S** or **30S**. The clip after the bookmark is saved to your Downloads folder in full quality, with sound, as `IINA Clip - <video name> - 15m15s.mp4`, so searching Finder for "iina clip" finds them all. A small note in the corner says when it's saved; click it to show the file in Finder. Works in the stack and in the library, and needs ffmpeg.
+### See your bookmarks
 
-**Browse every video.** Press **L** for the library: all your bookmarked videos, most recently watched first, with search and a thumbnail size slider. Clicking a bookmark opens that video at that moment in a new IINA window. A video that has moved since you last opened it shows a **Locate…** button.
+Press **N**. Your bookmarks appear as a column of pictures on the left side of the video.
 
-**Back up and move.** **Export** in the library saves everything as one zip file, as a full backup with preview clips or a small one without. **Import** only ever adds: bookmarks that are already there are skipped, and nothing is deleted or overwritten. Because videos are recognized by their content, an import on another Mac finds the same videos wherever they're stored.
+- **Click** a picture to jump to that moment.
+- **Hover** over a picture to see a short preview of what happens next. This needs ffmpeg (see below).
+- **Click the ✕** on a picture to delete that bookmark.
 
-**Chapters.** Bookmarks are also added to the video's chapter list, so they appear in IINA's Chapters panel, and as ticks on the seek bar if IINA's "Show chapter position in progress bar" setting is on.
+**J** and **K** take you to the previous and next bookmark, even when the pictures are hidden. After the last bookmark, **K** starts again at the first one.
 
-## ffmpeg is optional
+When you open a video that has bookmarks, they show up for a moment on their own. A thin bar at the bottom also shows where each bookmark is in the video.
 
-With [ffmpeg](https://ffmpeg.org) installed (`brew install ffmpeg`), hovering a thumbnail plays a silent 5-second clip of what follows the bookmark. ffmpeg cuts it straight from the video file in the background, so playback is never touched. Each clip is around 70 KB.
+### Save a clip
 
-The same goes for saving clips: ffmpeg cuts them from the original file, using the Mac's hardware encoder, so a 30-second clip takes a few seconds.
+Hover over a bookmark and point at the **↓** in its corner. Choose **5S**, **10S** or **30S**. A clip of that length, starting at the bookmark, is saved to your **Downloads** folder. It has sound and full picture quality.
 
-Without ffmpeg, everything else works the same: bookmarks show their still thumbnail, and there's no ↓. Install it later and existing bookmarks get their clips the next time their video opens.
+A small note in the corner tells you when the clip is ready. Click the note to see the file in Finder.
 
-## Privacy
+Clips are named like this: `IINA Clip - The Matrix (1999) - 15m15s.mp4`. To find all your clips, search Finder for **iina clip**.
 
-Everything stays on your Mac. Bookmarks, thumbnails and clips are stored in IINA's data folder for the plugin, and nothing is sent anywhere: the plugin makes no network requests. It only uses tools that come with macOS (and ffmpeg, if you have it) to read video files and make thumbnails.
+This needs ffmpeg (see below).
 
-The plugin asks IINA for three permissions:
+### Browse all your videos
 
-- **Show OSD**: short on-screen messages, like "Bookmark 2/6 · 15:15".
-- **Video overlay**: the card, the stack and the strip drawn over the video.
-- **File system**: saving bookmarks, reading a few MB of a video to recognize it, and running the tools above.
+Press **L** to open the library. It shows every video you have bookmarked, with the most recently watched at the top.
 
-An export contains thumbnails of what you've bookmarked and the paths of your video files, so treat it like a private file.
+- **Search** for a video by its name.
+- Use the **slider** to make the pictures bigger or smaller.
+- **Click** a bookmark to open the video at that moment, in a new window.
+- If a video has been moved, click **Locate…** and show the plugin where it is now.
 
-## How videos are recognized
+### Back up your bookmarks
 
-A local video is identified by a fingerprint of its content: its exact size plus a SHA-256 of its first, middle and last MiB. That's why bookmarks survive renaming and moving, and why it's fast even for very large files (about 50 ms for 40 GB). Two copies of the same file share their bookmarks; a re-encoded file counts as a new video. Streams are identified by their URL.
+In the library, click **Export** to save all your bookmarks in one zip file. You can choose:
+
+- **Full backup**: everything, including the hover previews.
+- **Small backup**: everything except the hover previews. The plugin makes them again when you open each video.
+
+Click **Import** to bring bookmarks back from a backup, on this Mac or another one. Import only adds bookmarks. It never deletes or changes the ones you already have.
+
+### Chapters
+
+Your bookmarks are also added to the video's chapters, so you can see them in IINA's chapter list.
 
 ## Install
 
-Requires IINA 1.4 or later on macOS.
+You need IINA 1.4 or newer.
 
-For development, link the folder into IINA:
+**Option 1: from GitHub, inside IINA**
+
+1. Open IINA and go to **Settings → Plugins**.
+2. Click **Install from GitHub…**
+3. Type `aminozuur/iina-bookmarks` and click **Install**.
+
+**Option 2: download the file**
+
+1. Go to the [Releases page](https://github.com/aminozuur/iina-bookmarks/releases) and download the latest `.iinaplgz` file.
+2. Double-click it. IINA opens and asks if you want to install it.
+
+After installing, check that **Bookmarks** is turned on under **Settings → Plugins**. Then press **B** in any video to try it.
+
+## Optional: ffmpeg
+
+Two features need a free tool called [ffmpeg](https://ffmpeg.org):
+
+- the short previews when you hover over a bookmark
+- saving clips
+
+The easiest way to install it is with [Homebrew](https://brew.sh). Open the Terminal app and run:
+
+```bash
+brew install ffmpeg
+```
+
+Everything else works without ffmpeg. If you install it later, your existing bookmarks get their previews the next time you open each video.
+
+## Privacy
+
+Everything stays on your Mac. The plugin never connects to the internet.
+
+Your bookmarks, pictures and previews are saved in IINA's folder for this plugin. Clips you save go to your Downloads folder.
+
+The plugin asks IINA for three permissions:
+
+- **Show OSD**: to show short messages on the video, like "Bookmark 2/6".
+- **Video overlay**: to show the bookmark pictures over the video.
+- **File system**: to save your bookmarks, to recognize your videos, and to run ffmpeg.
+
+A backup file has pictures from your videos and the names and locations of your video files. Keep it somewhere private.
+
+## How the plugin recognizes videos
+
+The plugin recognizes a video by its content, not by its name or location. You can rename a video or move it to another folder, and your bookmarks stay with it. This also means a backup works on another Mac, wherever the videos are saved there.
+
+To do this quickly, the plugin reads only three small parts of the file: the beginning, the middle and the end. This takes a fraction of a second, even for very large files.
+
+Two identical copies of a video share the same bookmarks. If you convert a video to another format, it counts as a new video.
+
+Videos you stream from the internet are recognized by their address.
+
+## Change the shortcuts
+
+The keys are set at the top of `main.js`:
+
+```js
+const ADD_KEY = "b";
+const SHOW_KEY = "n";
+const PREV_KEY = "j";
+const NEXT_KEY = "k";
+const LIBRARY_KEY = "l";
+```
+
+Change a letter, save the file, and choose **Plugin → Reload All Plugins** in IINA.
+
+## For developers
+
+To work on the plugin, link this folder into IINA:
 
 ```bash
 /Applications/IINA.app/Contents/MacOS/iina-plugin link .
 ```
 
-Restart IINA and turn the plugin on under **Settings → Plugins**. After changing the code, choose **Plugin → Reload All Plugins**. To remove the link, run `iina-plugin unlink .`.
+Restart IINA, then turn on the plugin under **Settings → Plugins**. After you change the code, choose **Plugin → Reload All Plugins**. To remove the link, run `iina-plugin unlink .`.
 
-To build an installable `.iinaplgz` package:
+The files:
 
-```bash
-/Applications/IINA.app/Contents/MacOS/iina-plugin pack .
-```
-
-## Files
-
-- `Info.json`: the plugin manifest and permissions
-- `main.js`: shortcuts, capturing, storage, fingerprints, export and import
-- `overlay.html`: everything drawn over the video: the card, the stack and the strip
+- `Info.json`: the plugin's name, version and permissions
+- `main.js`: shortcuts, saving, recognizing videos, clips, export and import
+- `overlay.html`: everything shown over the video
 - `library.html`: the library window
+
+To publish a new version, raise `version` and `ghVersion` in `Info.json`, then push a tag like `v1.2.0`. GitHub then builds the `.iinaplgz` file and creates a release.
 
 ## License
 

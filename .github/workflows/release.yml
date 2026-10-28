@@ -24,13 +24,16 @@ jobs:
             overlay.html \
             library.html \
             README.md \
-            LICENSE.md
+            LICENSE
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # notes from .github/release-notes/<tag>.md when there is one, else from the commits
+          NOTES=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTES" ]; then NOTES_ARGS=(--notes-file "$NOTES"); else NOTES_ARGS=(--generate-notes); fi
           gh release create "$GITHUB_REF_NAME" \
           "dist/Bookmarks-${GITHUB_REF_NAME#v}.iinaplgz" \
-          --generate-notes \
+          "${NOTES_ARGS[@]}" \
           --title "Bookmarks ${GITHUB_REF_NAME#v}"
