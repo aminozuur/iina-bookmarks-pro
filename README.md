@@ -23,7 +23,7 @@ Every action is also in IINA's **Plugin** menu. The keys are free in IINA's defa
 
 **See this video's bookmarks.** Press **N** for a stack of thumbnails on the left. Click one to jump there, hover it to play a short preview, or click its ✕ to delete it. **J** and **K** step through them without opening anything. When you open a video that has bookmarks, the stack shows itself for a few seconds, and a thin strip at the bottom marks where each bookmark is.
 
-**Save a clip.** Hover a bookmark and point at the ↓ in its corner, then pick **5S**, **10S** or **30S**. The clip after the bookmark is saved to your Downloads folder in full quality, with sound, as `<video name> - 15m15s.mp4`. A small note in the corner says when it's saved; click it to show the file in Finder. Works in the stack and in the library, and needs ffmpeg.
+**Save a clip.** Hover a bookmark and point at the ↓ in its corner, then pick **5S**, **10S** or **30S**. The clip after the bookmark is saved to your Downloads folder in full quality, with sound, as `IINA Clip - <video name> - 15m15s.mp4`, so searching Finder for "iina clip" finds them all. A small note in the corner says when it's saved; click it to show the file in Finder. Works in the stack and in the library, and needs ffmpeg.
 
 **Browse every video.** Press **L** for the library: all your bookmarked videos, most recently watched first, with search and a thumbnail size slider. Clicking a bookmark opens that video at that moment in a new IINA window. A video that has moved since you last opened it shows a **Locate…** button.
 

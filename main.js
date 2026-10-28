@@ -354,7 +354,7 @@ function jumpBookmark(direction) {
 // ---- Downloading a clip (the ↓ on a card, in the stack and the library)
 //
 // A full-quality copy of the 5, 10 or 30 seconds after a bookmark, with sound, cut by ffmpeg
-// from the video file and saved to Downloads as "<video name> - 15m15s.mp4". Re-encoding makes it
+// from the video file and saved to Downloads as "IINA Clip - <video name> - 15m15s.mp4". Re-encoding makes it
 // start on the bookmarked frame (a plain copy could only start at the keyframe before it).
 const DOWNLOAD_SECONDS = [5, 10, 30];
 // Apple's hardware encoder first: a 30-second 1080p clip takes a few seconds.
@@ -397,7 +397,8 @@ async function downloadClip(source, time, seconds, post) {
     if (!file.exists(source)) throw new Error("the video file isn't there anymore");
     const dir = await findDownloadsFolder();
     if (!dir) throw new Error("no Downloads folder");
-    const base = `${source.split("/").pop().replace(/\.[^.]+$/, "").replace(/[/:]/g, "-")} - ${fileTime(time)}`;
+    // "IINA Clip - " first, so typing "iina clip" in Finder finds every saved clip
+    const base = `IINA Clip - ${source.split("/").pop().replace(/\.[^.]+$/, "").replace(/[/:]/g, "-")} - ${fileTime(time)}`;
     let out = `${dir}/${base}.mp4`;
     for (let n = 2; file.exists(out); n++) out = `${dir}/${base} (${n}).mp4`;
     const partial = `${dir}/.${base}.part-${Math.floor(job)}.mp4`; // hidden until it's complete
