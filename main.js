@@ -392,7 +392,6 @@ async function locateVideo({ key }) {
 // The library page has already taken the card away; this makes it stick.
 function deleteFromLibrary(key, id) {
   if (key === storePath) return removeBookmark(id); // the playing video: also updates the stack and chapters
-  playTrashSound();
   const store = readStore(key);
   store.bookmarks = store.bookmarks.filter((b) => b.id !== id);
   if (store.bookmarks.length) file.write(key, JSON.stringify(store));
@@ -405,7 +404,10 @@ function toggleLibrary() {
   // No title bar: the page fills the window and the window buttons float over its frosted header
   standaloneWindow.setProperty({ title: "Bookmark Library", fullSizeContentView: true, hideTitleBar: true });
   standaloneWindow.setFrame(960, 680);
-  standaloneWindow.onMessage("ready", sendLibrary);
+  standaloneWindow.onMessage("ready", () => {
+    sendLibrary();
+    sendTrashSound();
+  });
   standaloneWindow.onMessage("open", openFromLibrary);
   standaloneWindow.onMessage("locate", locateVideo);
   standaloneWindow.onMessage("close", () => standaloneWindow.close());
@@ -424,26 +426,33 @@ function toggleLibrary() {
 }
 
 // The short trash sound Finder plays for Cmd+Delete, played like Finder plays it: only when the
-// Mac's "Play user interface sound effects" setting is on, at the alert volume. The settings are
-// read once. (finder/move to trash.aif is the longer, 2-second one.)
+// Mac's "Play user interface sound effects" setting is on, at the alert volume. (finder/move to
+// trash.aif is the longer, 2-second one.) Starting afplay takes about half a second, so the
+// sound goes to the overlay and library pages once, as WAV (afconvert), and they play it right
+// in the click that deletes.
 const TRASH_SOUND = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/dock/drag to trash.aif";
-let trashVolume = 0;
+let trashSound = null; // { src: WAV data URI, volume }, or null when sounds are off
 
-async function readSoundSettings() {
+async function loadTrashSound() {
   const read = (key) => utils.exec("/usr/bin/defaults", ["read", "-g", key]).catch(() => ({ status: 1 }));
   const [uiSounds, alertVolume] = await Promise.all([read("com.apple.sound.uiaudio.enabled"), read("com.apple.sound.beep.volume")]);
-  const enabled = uiSounds.status !== 0 || uiSounds.stdout.trim() !== "0"; // unset means on
+  if (uiSounds.status === 0 && uiSounds.stdout.trim() === "0") return; // unset means on
+  if (!utils.fileInPath(TRASH_SOUND)) return;
+  const wav = utils.resolvePath("@tmp/trash.wav");
+  const converted = await utils.exec("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16", TRASH_SOUND, wav]).catch(() => ({ status: 1 }));
+  const src = converted.status === 0 && (await toDataURI(wav, "audio/wav"));
   const volume = alertVolume.status === 0 ? parseFloat(alertVolume.stdout) : 1;
-  trashVolume = enabled && utils.fileInPath(TRASH_SOUND) ? (Number.isFinite(volume) ? volume : 1) : 0;
+  if (src) trashSound = { src, volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1 };
+  sendTrashSound();
 }
-readSoundSettings();
 
-function playTrashSound() {
-  if (trashVolume > 0) utils.exec("/usr/bin/afplay", ["-v", String(trashVolume), TRASH_SOUND]).catch(() => {});
+function sendTrashSound() {
+  if (!trashSound) return;
+  if (overlayReady) overlay.postMessage("sound", trashSound);
+  if (standaloneWindow.isOpen()) standaloneWindow.postMessage("sound", trashSound);
 }
 
 function removeBookmark(id) {
-  playTrashSound();
   bookmarks = bookmarks.filter((b) => b.id !== id);
   save();
   syncChapters();
@@ -479,6 +488,7 @@ event.on("iina.plugin-overlay-loaded", () => {
   sentMedia = new Set();
   listenToOverlay();
   render();
+  sendTrashSound();
 });
 
 // A local video is recognized by its content, so its bookmarks follow it when it's renamed or
@@ -553,6 +563,7 @@ mpv.addHook("on_preloaded", 50, async (next) => {
 // open, so the events above won't fire again. Catch up on both here.
 if (core.window.loaded) setUpWindow();
 loadPlaying();
+loadTrashSound();
 
 // A reload also empties IINA's Plugin menu, which holds the B / N shortcuts, and IINA
 // doesn't rebuild it until the app is refocused. setTimeout runs after the reload has finished.

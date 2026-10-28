@@ -566,6 +566,7 @@
           '<svg viewBox="0 0 8 8"><path d="M1 1l6 6M7 1L1 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
         remove.onclick = (e) => {
           e.stopPropagation();
+          playTrashSound();
           iina.postMessage("remove", { id: b.id });
         };
 
@@ -583,6 +584,21 @@
       e.preventDefault();
       stack.scrollTop += e.deltaY;
     }, { passive: false });
+
+    // Finder's Cmd+Delete sound, sent once by main.js and kept ready, so it plays the moment
+    // the X is clicked.
+    let trashSound = null;
+    iina.onMessage("sound", ({ src, volume }) => {
+      trashSound = new Audio(src);
+      trashSound.volume = volume;
+      trashSound.preload = "auto";
+      trashSound.load();
+    });
+    function playTrashSound() {
+      if (!trashSound) return;
+      trashSound.currentTime = 0;
+      trashSound.play().catch(() => {});
+    }
 
     iina.onMessage("show", show);
     iina.onMessage("added", added);
