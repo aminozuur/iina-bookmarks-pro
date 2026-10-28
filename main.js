@@ -430,6 +430,17 @@ async function withStaging(name, work) {
   }
 }
 
+// What each kind of export would weigh, for the choice the library shows. The zip shrinks the
+// text-encoded images by about a quarter.
+function exportSizes() {
+  let full = 0, small = 0;
+  for (const { video, bookmarks: list } of libraryVideos()) {
+    full += JSON.stringify({ video, bookmarks: list }).length;
+    small += JSON.stringify({ video, bookmarks: list.map(({ clip, ...b }) => b) }).length;
+  }
+  standaloneWindow.postMessage("export-sizes", { full: Math.round(full * 0.75), small: Math.round(small * 0.75) });
+}
+
 async function exportBookmarks({ withClips }) {
   const dir = await utils.chooseFile("Choose where to save the export", { chooseDir: true });
   if (!dir) return;
@@ -555,6 +566,7 @@ function toggleLibrary() {
   });
   standaloneWindow.onMessage("open", openFromLibrary);
   standaloneWindow.onMessage("locate", locateVideo);
+  standaloneWindow.onMessage("export-sizes", exportSizes);
   standaloneWindow.onMessage("export", exportBookmarks);
   standaloneWindow.onMessage("import", importBookmarks);
   standaloneWindow.onMessage("close", () => standaloneWindow.close());

@@ -59,7 +59,7 @@
     }
     h1 { margin: 0; font: 600 12px var(--mono); letter-spacing: 0.04em; }
     #count { color: var(--muted); font: 11px var(--mono); text-transform: uppercase; }
-    .tools { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .tools { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 6px; }
     .tools .spacer { flex: 1; }
     .pill {
       padding: 5px 12px;
@@ -72,8 +72,37 @@
       cursor: pointer;
     }
     .pill:hover { border-color: var(--accent); }
-    .toggle { display: flex; align-items: center; gap: 5px; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; }
-    .toggle input { margin: 0; accent-color: var(--accent); }
+    /* the choice shown when Export is clicked */
+    .panel {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      z-index: 3;
+      width: 340px;
+      padding: 12px;
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      background: var(--bg);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+    .panel[hidden] { display: none; }
+    .panel-title { font: 600 11px var(--mono); letter-spacing: 0.04em; }
+    .option {
+      display: block;
+      width: 100%;
+      margin-top: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--hairline);
+      border-radius: 9px;
+      background: var(--field);
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .option:hover { border-color: var(--accent); }
+    .option-head { display: flex; justify-content: space-between; font: 600 11px var(--mono); text-transform: uppercase; }
+    .option-head .size { color: var(--muted); font-weight: 400; }
+    .option-text { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.4; }
     #status { overflow: hidden; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; }
     #status.error { color: var(--accent); }
     #search {
@@ -216,9 +245,19 @@
     <div class="tools">
       <input id="search" placeholder="Search videos" spellcheck="false">
       <span class="spacer"></span>
-      <label class="toggle" title="Clips make the file about 4 times bigger; ffmpeg can remake them"><input type="checkbox" id="with-clips">Include clips</label>
       <button class="pill" id="export">Export</button>
       <button class="pill" id="import">Import</button>
+      <div class="panel" id="export-panel" hidden>
+        <div class="panel-title">EXPORT BOOKMARKS</div>
+        <button class="option" data-previews="yes">
+          <span class="option-head">Full backup <span class="size" id="size-full"></span></span>
+          <span class="option-text">Everything, including the moving previews that play when you hover a thumbnail.</span>
+        </button>
+        <button class="option" data-previews="no">
+          <span class="option-head">Small backup <span class="size" id="size-small"></span></span>
+          <span class="option-text">Bookmarks and thumbnails only. The hover previews are made again when each video is opened, on a Mac with ffmpeg installed.</span>
+        </button>
+      </div>
     </div>
   </header>
   <main id="list"></main>
@@ -407,10 +446,29 @@
 
     // Export / Import: main.js shows the file picker and does the work, then reports back here.
     const status = document.getElementById("status");
+    const panel = document.getElementById("export-panel");
+    const mb = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`);
     document.getElementById("export").onclick = () => {
-      status.textContent = "";
-      iina.postMessage("export", { withClips: document.getElementById("with-clips").checked });
+      panel.hidden = !panel.hidden;
+      if (panel.hidden) return;
+      document.getElementById("size-full").textContent = document.getElementById("size-small").textContent = "…";
+      iina.postMessage("export-sizes");
     };
+    iina.onMessage("export-sizes", ({ full, small }) => {
+      document.getElementById("size-full").textContent = `about ${mb(full)}`;
+      document.getElementById("size-small").textContent = `about ${mb(small)}`;
+    });
+    panel.querySelectorAll(".option").forEach((option) => {
+      option.onclick = () => {
+        panel.hidden = true;
+        status.textContent = "";
+        iina.postMessage("export", { withClips: option.dataset.previews === "yes" });
+      };
+    });
+    // a click anywhere else closes the choice
+    addEventListener("mousedown", (e) => {
+      if (!panel.hidden && !e.target.closest("#export-panel, #export")) panel.hidden = true;
+    });
     document.getElementById("import").onclick = () => {
       status.textContent = "";
       iina.postMessage("import");
@@ -429,7 +487,7 @@
     // screen position minus its position in the page. The page fills the window, so its height
     // is the window's.
     document.querySelector("header").addEventListener("mousedown", (e) => {
-      if (e.button !== 0 || e.target.closest("input, button, label")) return;
+      if (e.button !== 0 || e.target.closest("input, button, label, .panel")) return;
       e.preventDefault(); // no text selection
       const start = { mouseX: e.screenX, mouseY: e.screenY, left: e.screenX - e.clientX, top: e.screenY - e.clientY };
       let next = null;
@@ -455,7 +513,9 @@
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        if (search.value) {
+        if (!document.getElementById("export-panel").hidden) {
+          document.getElementById("export-panel").hidden = true;
+        } else if (search.value) {
           search.value = "";
           render();
         } else {
