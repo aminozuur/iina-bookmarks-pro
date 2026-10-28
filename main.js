@@ -423,9 +423,10 @@ function toggleLibrary() {
   standaloneWindow.open();
 }
 
-// Finder's "move to trash" sound, played like Finder plays it: only when the Mac's "Play user
-// interface sound effects" setting is on, at the alert volume. The settings are read once.
-const TRASH_SOUND = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/finder/move to trash.aif";
+// The short trash sound Finder plays for Cmd+Delete, played like Finder plays it: only when the
+// Mac's "Play user interface sound effects" setting is on, at the alert volume. The settings are
+// read once. (finder/move to trash.aif is the longer, 2-second one.)
+const TRASH_SOUND = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/dock/drag to trash.aif";
 let trashVolume = 0;
 
 async function readSoundSettings() {
