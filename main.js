@@ -154,6 +154,15 @@ function save() {
   if (storePath) file.write(storePath, JSON.stringify({ video: videoInfo, bookmarks }));
 }
 
+// Change this video's bookmarks starting from what's on disk now, not from this window's copy:
+// another IINA window may have added or deleted some since this one loaded them.
+function updateStore(change) {
+  if (!storePath) return;
+  const store = readForWrite(storePath);
+  bookmarks = change(store.bookmarks);
+  file.write(storePath, JSON.stringify({ video: videoInfo || store.video, bookmarks }));
+}
+
 // Expose bookmarks to mpv as chapters, so IINA draws them as ticks on the seek bar.
 // IINA only reads chapters when a file loads, so new ticks show up the next time it opens.
 const START_CHAPTER = "Start";
@@ -171,6 +180,8 @@ function syncChapters() {
   }
 }
 
+// A video's file, or an empty one. A file that can't be read (cut off, or not what we wrote) comes
+// back empty with `damaged` set; readForWrite() keeps a copy of it before anything replaces it.
 function readStore(path) {
   const empty = { video: null, bookmarks: [] };
   if (!path || !file.exists(path)) return empty;
@@ -178,12 +189,31 @@ function readStore(path) {
     const saved = JSON.parse(file.read(path)) || {};
     // earlier versions saved just the array of bookmarks
     const store = Array.isArray(saved) ? { video: null, bookmarks: saved } : { ...empty, ...saved };
+    if (!Array.isArray(store.bookmarks)) throw new Error("no list of bookmarks");
+    store.bookmarks = store.bookmarks.filter((b) => b && Number.isFinite(b.id) && Number.isFinite(b.time));
     store.bookmarks.forEach((b) => delete b.frames); // flipbook previews from earlier versions
     return store;
   } catch (e) {
-    console.log(`Bookmarks: could not parse ${path}: ${e}`);
-    return empty;
+    console.log(`Bookmarks: could not read ${path}: ${e}`);
+    return { ...empty, damaged: true };
   }
+}
+
+// Before a damaged file is replaced, keep it as "<name>.json.damaged-<time>" (not .json, so the
+// library ignores it), so whatever is still in it can be recovered by hand.
+function readForWrite(path) {
+  const store = readStore(path);
+  if (store.damaged) {
+    const copy = `${path}.damaged-${Date.now()}`;
+    try {
+      file.write(copy, file.read(path));
+      file.write(path, JSON.stringify({ video: null, bookmarks: [] })); // readable again: copied once
+      core.osd("Bookmarks: a damaged bookmarks file was set aside");
+    } catch (e) {
+      console.log(`Bookmarks: could not keep a copy of ${path}: ${e}`);
+    }
+  }
+  return store;
 }
 
 // `legacyPath` is where this video's bookmarks lived when they were keyed by file path;
@@ -191,7 +221,7 @@ function readStore(path) {
 function load(path, legacyPath, video) {
   storePath = path;
   videoInfo = video;
-  bookmarks = readStore(path).bookmarks;
+  bookmarks = readForWrite(path).bookmarks;
   if (!bookmarks.length && legacyPath && legacyPath !== path) {
     bookmarks = readStore(legacyPath).bookmarks;
     if (bookmarks.length) file.delete(legacyPath);
@@ -259,8 +289,7 @@ async function makeMissingClips() {
       const clip = await makeClip(source, b.time);
       if (path !== storePath) return; // video changed meanwhile
       if (!clip) continue;
-      b.clip = clip;
-      save();
+      updateStore((list) => list.map((x) => (x.id === b.id ? { ...x, clip } : x)));
       render();
     }
   } finally {
@@ -277,9 +306,7 @@ async function addBookmark() {
   const thumb = await captureThumbnail();
   if (path !== storePath) return; // video changed while capturing
 
-  bookmarks.push({ id: Date.now(), time, thumb });
-  bookmarks.sort((a, b) => a.time - b.time);
-  save();
+  updateStore((list) => list.concat({ id: Date.now(), time, thumb }).sort((a, b) => a.time - b.time));
   syncChapters();
   render();
   flashStrip(time);
@@ -335,7 +362,8 @@ function sendLibrary() {
     key,
     name: video?.name || null,
     path: video?.path || null,
-    exists: !!video?.path && !video.path.includes("://") && file.exists(video.path),
+    // a stream can always be opened again; a file only if it's still where it was last seen
+    exists: !!video?.path && (video.path.includes("://") || file.exists(video.path)),
     lastOpened: video?.lastOpened || 0,
     bookmarks: list.map((b) => ({ id: b.id, time: b.time, label: formatTime(b.time) })),
   })));
@@ -660,8 +688,7 @@ function sendTrashSound() {
 }
 
 function removeBookmark(id) {
-  bookmarks = bookmarks.filter((b) => b.id !== id);
-  save();
+  updateStore((list) => list.filter((b) => b.id !== id));
   syncChapters();
   render();
   flashStrip();
@@ -743,7 +770,15 @@ event.on("iina.window-loaded", setUpWindow);
 // settled, so it's this window's shortcuts that end up in it.
 event.on("iina.window-main.changed", (focused) => {
   windowFocused = focused;
-  if (focused) setTimeout(() => menu.forceUpdate(), 0);
+  if (!focused) return;
+  setTimeout(() => menu.forceUpdate(), 0);
+  // pick up bookmarks another window added or deleted for this video meanwhile
+  const store = readStore(storePath);
+  if (storePath && !store.damaged) {
+    bookmarks = store.bookmarks;
+    syncChapters();
+    render();
+  }
 });
 
 // Show a video's bookmarks for a few seconds once it starts playing.
