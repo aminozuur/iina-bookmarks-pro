@@ -2,8 +2,8 @@
 
 Bookmarks is a plugin for [IINA](https://iina.io), the video player for Mac. It's made for video editors, clippers, content creators, and anyone who wants to make and manage lots of bookmarks in their videos.
 
-- Press **B** to bookmark a moment in a video.
-- Press **L** to open your Bookmarks Library, which shows every bookmark in every video.
+- Press <kbd>B</kbd> to bookmark a moment in a video.
+- Press <kbd>L</kbd> to open your Bookmarks Library, which shows every bookmark in every video.
 - When you open a video that already has bookmarks, a stack of their thumbs appears on the left for a moment. Hover over it to keep it open. Click a bookmark to jump to that moment, or hover over its thumb to play a preview (needs [ffmpeg](#optional-ffmpeg)).
 
 **Download clips** (needs [ffmpeg](#optional-ffmpeg)). Turn any bookmark into a video file with one click: the 5, 10 or 30 seconds after it, in full quality with sound, saved to your Downloads folder. See [Save a clip](#save-a-clip).
@@ -16,11 +16,11 @@ Bookmarks is a plugin for [IINA](https://iina.io), the video player for Mac. It'
 
 | Key | What it does |
 |---|---|
-| **B** | Bookmark this moment |
-| **N** | Show or hide this video's bookmarks |
-| **J** | Go to the previous bookmark |
-| **K** | Go to the next bookmark |
-| **L** | Open the library of all your bookmarked videos |
+| <kbd>B</kbd> | Bookmark this moment |
+| <kbd>N</kbd> | Show or hide this video's bookmarks |
+| <kbd>J</kbd> | Go to the previous bookmark |
+| <kbd>K</kbd> | Go to the next bookmark |
+| <kbd>L</kbd> | Open the library of all your bookmarked videos |
 
 You can also find everything in IINA's **Plugin** menu.
 
@@ -28,17 +28,17 @@ You can also find everything in IINA's **Plugin** menu.
 
 ### Bookmark a moment
 
-Press **B** while a video is playing. A small card in the top-left corner shows the thumb you saved. The video keeps playing.
+Press <kbd>B</kbd> while a video is playing. A small card in the top-left corner shows the thumb you saved. The video keeps playing.
 
 ### See your bookmarks
 
-Press **N**. Your bookmarks appear as a column of thumbs on the left side of the video.
+Press <kbd>N</kbd>. Your bookmarks appear as a column of thumbs on the left side of the video.
 
 - **Click** a thumb to jump to that moment.
 - **Hover** over a thumb to see a short preview of what happens next. This needs ffmpeg (see below).
 - **Click the ✕** on a thumb to delete that bookmark.
 
-**J** and **K** take you to the previous and next bookmark, even when the thumbs are hidden. After the last bookmark, **K** starts again at the first one.
+<kbd>J</kbd> and <kbd>K</kbd> take you to the previous and next bookmark, even when the thumbs are hidden. After the last bookmark, <kbd>K</kbd> starts again at the first one.
 
 When you open a video that has bookmarks, they show up for a moment on their own. A thin bar at the bottom also shows where each bookmark is in the video.
 
@@ -54,7 +54,7 @@ This needs ffmpeg (see below).
 
 ### Browse all your videos
 
-Press **L** to open the library. It shows every video you have bookmarked, with the most recently watched at the top.
+Press <kbd>L</kbd> to open the library. It shows every video you have bookmarked, with the most recently watched at the top.
 
 - **Search** for a video by its name.
 - Use the **slider** to make the thumbs bigger or smaller.
@@ -89,7 +89,7 @@ You need IINA 1.4 or newer.
 1. Go to the [Releases page](https://github.com/aminozuur/iina-bookmarks/releases) and download the latest `.iinaplgz` file.
 2. Double-click it. IINA opens and asks if you want to install it.
 
-After installing, check that **Bookmarks** is turned on under **Settings → Plugins**. Then press **B** in any video to try it.
+After installing, check that **Bookmarks** is turned on under **Settings → Plugins**. Then press <kbd>B</kbd> in any video to try it.
 
 ## Optional: ffmpeg
 
