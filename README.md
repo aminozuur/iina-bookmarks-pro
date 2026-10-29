@@ -169,6 +169,15 @@ The files:
 
 To publish a new version, raise `version` and `ghVersion` in `Info.json`, then push a tag like `v1.2.0`. GitHub then builds the `.iinaplgz` file and creates a release.
 
+## Author
+
+Feel free to contact me if you have any questions or feedback about this plugin.
+
+**Amin Eftegarie**
+
+Email: [amin@eftegarie.com](mailto:amin@eftegarie.com)  
+Website: [eftegarie.com](https://eftegarie.com/)
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
