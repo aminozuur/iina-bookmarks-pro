@@ -1,10 +1,12 @@
 # Bookmarks for IINA
 
-Bookmarks is a plugin for [IINA](https://iina.io), the video player for Mac.
+Bookmarks is a plugin for [IINA](https://iina.io), the video player for Mac. It's made for video editors, clippers, content creators, and anyone who wants to make and manage lots of bookmarks in their videos.
 
-Press **B** to bookmark a moment in a video. Each bookmark has a thumb of that moment, so you can find it again and jump back with one click. Your bookmarks are saved for each video and are still there the next time you open it.
+- Press **B** to bookmark a moment in a video.
+- Press **L** to open your Bookmarks Library, which shows every bookmark in every video.
+- When you open a video that already has bookmarks, a stack of their thumbs appears on the left for a moment. Hover over it to keep it open. Click a bookmark to jump to that moment, or hover over its thumb to play a preview (needs [ffmpeg](#optional-ffmpeg)).
 
-**Download clips.** Turn any bookmark into a video file with one click: the 5, 10 or 30 seconds after it, in full quality with sound, saved to your Downloads folder. See [Save a clip](#save-a-clip).
+**Download clips** (needs [ffmpeg](#optional-ffmpeg)). Turn any bookmark into a video file with one click: the 5, 10 or 30 seconds after it, in full quality with sound, saved to your Downloads folder. See [Save a clip](#save-a-clip).
 
 ![The bookmarks of a video, shown on the left side of the player](docs/stack.webp)
 
