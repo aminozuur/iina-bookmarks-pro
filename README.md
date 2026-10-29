@@ -177,7 +177,7 @@ Feel free to contact me if you have any questions or feedback about this plugin.
 
 Email: [amin@eftegarie.com](mailto:amin@eftegarie.com)  
 Website: [eftegarie.com](https://eftegarie.com/)  
-X: [@eftegarie](https://x.com/eftegarie)
+Twitter: [@eftegarie](https://x.com/eftegarie)
 
 ## License
 
