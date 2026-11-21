@@ -122,7 +122,8 @@ function listenToOverlay() {
     const b = bookmarks.find((b) => b.id === id);
     if (!b) return;
     downloadClip(videoFile, b.time, seconds, (status) => {
-      showOverlay(); // it may have been hidden since; the page fades the note out itself
+      // it may have been hidden since; the page fades the note out itself
+      if (!("progress" in status)) showOverlay();
       overlay.postMessage("download", status);
     });
   });
@@ -374,10 +375,11 @@ function jumpBookmark(direction) {
 
 // ---- Downloading a clip (the ↓ on a card, in the stack and the library)
 //
-// A full-quality copy of the 5, 10 or 30 seconds after a bookmark, with sound, cut by ffmpeg
+// A full-quality copy of the 10 seconds, 30 seconds or 1 minute after a bookmark, with sound, cut by ffmpeg
 // from the video file and saved to Downloads as "IINA Clip - <video name> - 15m15s.mp4". Re-encoding makes it
 // start on the bookmarked frame (a plain copy could only start at the keyframe before it).
-const DOWNLOAD_SECONDS = [5, 10, 30];
+const DOWNLOAD_SECONDS = [10, 30, 60];
+const lengthLabel = (seconds) => (seconds % 60 ? `${seconds}s` : `${seconds / 60}m`); // "30s", "1m"
 // Apple's hardware encoder first: a 30-second 1080p clip takes a few seconds.
 const DOWNLOAD_ENCODERS = [
   ["-c:v", "h264_videotoolbox", "-q:v", "65"], // constant quality; Apple silicon
@@ -409,11 +411,50 @@ function fileTime(sec) {
   return m ? `${m}m${pad(s % 60)}s` : `${s}s`;
 }
 
-// `post` sends progress to the page that asked: { job, state: "saving" | "done" | "error", ... }
+// How far ffmpeg has got, from the file it writes with -progress: the last complete
+// "out_time_us=" line (microseconds of output written; "out_time_ms" is microseconds too).
+// Returns 0 to 1, or null when there's nothing usable yet.
+function readProgress(path, seconds) {
+  let text;
+  try {
+    text = file.read(path);
+  } catch (e) {
+    return null;
+  }
+  if (!text) return null;
+  const lines = text.slice(0, text.lastIndexOf("\n") + 1).split("\n"); // complete lines only
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = /^out_time_us=(-?\d+)$/.exec(lines[i].trim());
+    if (m) return Math.min(1, Math.max(0, Number(m[1]) / 1e6 / seconds));
+  }
+  return null;
+}
+
+// Reads the progress file a few times a second while ffmpeg runs, and posts the bar's position
+// whenever it moves forward. The returned function stops it.
+function watchProgress(path, seconds, onProgress) {
+  let stopped = false;
+  let shown = 0; // whole percent; the bar never moves back, even if ffmpeg starts over
+  const tick = () => {
+    if (stopped) return;
+    const p = readProgress(path, seconds);
+    const percent = p === null ? 0 : Math.floor(p * 100);
+    if (percent > shown) onProgress((shown = percent) / 100);
+    setTimeout(tick, 250);
+  };
+  setTimeout(tick, 250);
+  return () => (stopped = true);
+}
+
+// `post` sends progress to the page that asked: { job, state: "saving" | "done" | "error", ... }.
+// While saving it's sent again with `progress` (0 to 1) as the clip is written.
 async function downloadClip(source, time, seconds, post) {
   const job = Date.now() + Math.random();
   if (!canDownload(source) || !DOWNLOAD_SECONDS.includes(seconds)) return;
-  post({ job, state: "saving", text: `Saving ${seconds}s clip` });
+  const text = `Saving ${lengthLabel(seconds)} clip`;
+  post({ job, state: "saving", text });
+  const progressFile = utils.resolvePath(`@tmp/clip-progress-${Math.floor(job)}.txt`);
+  const stopWatching = watchProgress(progressFile, seconds, (progress) => post({ job, state: "saving", text, progress }));
   try {
     if (!file.exists(source)) throw new Error("the video file isn't there anymore");
     const dir = await findDownloadsFolder();
@@ -429,7 +470,7 @@ async function downloadClip(source, time, seconds, post) {
         "-v", "error", "-y", "-ss", String(time), "-i", source, "-t", String(seconds),
         "-map", "0:v:0", "-map", "0:a:0?", "-map_chapters", "-1", "-sn",
         ...encoder, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-        "-movflags", "+faststart", partial,
+        "-movflags", "+faststart", "-progress", progressFile, partial,
       ]).catch((e) => ({ status: 1, stderr: String(e) }));
       if (done.status === 0) {
         saved = true;
@@ -448,6 +489,9 @@ async function downloadClip(source, time, seconds, post) {
   } catch (e) {
     console.log(`Bookmarks Pro: could not save the clip: ${e.message || e}`);
     post({ job, state: "error", text: "Couldn't save the clip" });
+  } finally {
+    stopWatching();
+    await utils.exec("/bin/rm", ["-f", progressFile]).catch(() => {});
   }
 }
 

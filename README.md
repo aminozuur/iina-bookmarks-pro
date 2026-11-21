@@ -12,7 +12,7 @@ Bookmarks Pro is a plugin for [IINA](https://iina.io), the video player for Mac.
   - Back up all your bookmarks to one file with **Export**, and bring them back on any Mac with **Import**.
 - Your bookmarks stay with the video, even if you rename it or move it to another folder.
 
-**Download clips** (needs [ffmpeg](#optional-ffmpeg)). Turn any bookmark into a video file with one click: the 5, 10 or 30 seconds after it, in full quality with sound, saved to your Downloads folder. See [Save a clip](#save-a-clip).
+**Download clips** (needs [ffmpeg](#optional-ffmpeg)). Turn any bookmark into a video file with one click: the 10 seconds, 30 seconds or 1 minute after it, in full quality with sound, saved to your Downloads folder. See [Save a clip](#save-a-clip).
 
 ![The bookmarks of a video, shown on the left side of the player](docs/stack.webp)
 
@@ -50,7 +50,7 @@ When you open a video that has bookmarks, they show up for a moment on their own
 
 ### Save a clip
 
-Hover over a bookmark and point at the **↓** in its corner. Choose **5S**, **10S** or **30S**. A clip of that length, starting at the bookmark, is saved to your **Downloads** folder. It has sound and full video quality.
+Hover over a bookmark and point at the **↓** in its corner. Choose **10S**, **30S** or **1M**. A clip of that length, starting at the bookmark, is saved to your **Downloads** folder; a progress bar shows how far along it is. It has sound and full video quality.
 
 A small note in the corner tells you when the clip is ready. Click the note to see the file in Finder.
 

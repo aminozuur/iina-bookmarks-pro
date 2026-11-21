@@ -316,8 +316,11 @@
     #toast > * { pointer-events: none; }
     #toast .show { opacity: 0.6; }
     #toast svg { width: 11px; height: 11px; flex: none; }
-    .spin { animation: spin 0.8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    /* the progress bar while saving; it slides back and forth until ffmpeg reports how far it is */
+    #toast .bar { position: relative; width: 56px; height: 3px; flex: none; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.3); }
+    #toast .fill { height: 100%; width: 0; border-radius: 2px; background: #fff; transition: width 0.25s linear; }
+    #toast .fill.unknown { width: 35%; transition: none; animation: slide 1.1s ease-in-out infinite alternate; }
+    @keyframes slide { from { transform: translateX(0); } to { transform: translateX(186%); } }
     /* a video that isn't where it was last seen: shown, but it can't be opened until located */
     .missing .card { cursor: default; }
     .missing .card > :not(.remove) { opacity: 0.45; }
@@ -484,20 +487,19 @@
       empty.textContent = videos.length ? "No videos match" : "No bookmarks yet · press B while watching";
     }
 
-    // ---- Download: ↓ on a card, then 5S / 10S / 30S. main.js saves the clip to Downloads and
-    // reports back; the note in the corner follows it, and once it's saved, clicking the note
+    // ---- Download: ↓ on a card, then 10S / 30S / 1M. main.js saves the clip to Downloads and
+    // reports back; the note in the corner follows it with a progress bar, and once it's saved, clicking the note
     // shows the file in Finder. (The same as in overlay.html.)
     const ARROW = '<svg viewBox="0 0 10 10"><path d="M5 1.5v6M2.2 4.8 5 7.6l2.8-2.8M1.5 9h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const CHECK = '<svg viewBox="0 0 11 11"><path d="M2 5.8 4.5 8.2 9 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    const SPINNER = '<svg class="spin" viewBox="0 0 11 11"><circle cx="5.5" cy="5.5" r="4.2" fill="none" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.5"/><path d="M5.5 1.3a4.2 4.2 0 0 1 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 
     function downloadButton(video, b) {
       const wrap = document.createElement("div");
       wrap.className = "download";
       wrap.onclick = (e) => e.stopPropagation(); // a near miss between the buttons doesn't open the video
       wrap.append(Object.assign(document.createElement("div"), { className: "icon", innerHTML: ARROW }));
-      for (const seconds of [30, 10, 5]) { // row-reverse: shown 5S 10S 30S ↓, left to right
-        const length = Object.assign(document.createElement("div"), { className: "length", textContent: `${seconds}s` });
+      for (const seconds of [60, 30, 10]) { // row-reverse: shown 10S 30S 1M ↓, left to right
+        const length = Object.assign(document.createElement("div"), { className: "length", textContent: seconds % 60 ? `${seconds}s` : `${seconds / 60}m` });
         length.onclick = (e) => {
           e.stopPropagation();
           iina.postMessage("download", { key: video.key, id: b.id, seconds });
@@ -508,29 +510,50 @@
     }
 
     const toast = document.getElementById("toast");
-    const saving = new Set(); // jobs still being saved
-    let toastTimer;
+    const saving = new Map(); // clips still being saved, by job: { text, progress } (progress null until known)
+    let toastTimer = null; // set while a "saved" or error note is up
     let savedPath = null;
     toast.onclick = () => savedPath && iina.postMessage("reveal", { path: savedPath });
 
     function showToast(state, text) {
       toast.className = `visible ${state}`;
-      toast.innerHTML = state === "saving" ? SPINNER : state === "done" ? CHECK : "";
+      toast.innerHTML = state === "saving" ? BAR : state === "done" ? CHECK : "";
       toast.append(Object.assign(document.createElement("span"), { textContent: text }));
       if (state === "done") toast.append(Object.assign(document.createElement("span"), { className: "show", textContent: "· Show" }));
     }
 
-    iina.onMessage("download", ({ job, state, text, path }) => {
-      clearTimeout(toastTimer);
-      if (state === "saving") saving.add(job);
-      else saving.delete(job);
-      savedPath = state === "done" ? path : null;
-      showToast(state, saving.size > 1 && state === "saving" ? `Saving ${saving.size} clips` : text);
-      if (state === "saving") return;
-      toastTimer = setTimeout(() => {
-        if (saving.size) return showToast("saving", saving.size > 1 ? `Saving ${saving.size} clips` : "Saving clip");
-        toast.classList.remove("visible");
+    // While clips are being saved: one bar for all of them, filled to their average.
+    const BAR = '<div class="bar"><div class="fill"></div></div>';
+    function showSaving() {
+      const jobs = [...saving.values()];
+      const text = jobs.length > 1 ? `Saving ${jobs.length} clips` : jobs[0].text;
+      if (toast.matches(".visible.saving")) toast.querySelector("span").textContent = text;
+      else showToast("saving", text);
+      const fill = toast.querySelector(".fill");
+      const known = jobs.some((j) => j.progress !== null);
+      fill.classList.toggle("unknown", !known); // slides back and forth until ffmpeg reports
+      fill.style.width = known ? `${(jobs.reduce((sum, j) => sum + (j.progress || 0), 0) / jobs.length) * 100}%` : "";
+    }
+
+    iina.onMessage("download", ({ job, state, text, path, progress }) => {
+      if (state === "saving") {
+        const known = saving.get(job);
+        saving.set(job, { text, progress: progress ?? known?.progress ?? null });
+        if (known && toastTimer) return; // progress waits until the "saved" note is gone
+        clearTimeout(toastTimer); // a new clip replaces that note right away
+        toastTimer = null;
         savedPath = null;
+        return showSaving();
+      }
+      saving.delete(job);
+      clearTimeout(toastTimer);
+      savedPath = state === "done" ? path : null;
+      showToast(state, text);
+      toastTimer = setTimeout(() => {
+        toastTimer = null;
+        savedPath = null;
+        if (saving.size) return showSaving();
+        toast.classList.remove("visible");
       }, state === "done" ? 4000 : 3000);
     });
 
