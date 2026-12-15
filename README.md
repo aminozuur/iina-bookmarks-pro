@@ -52,7 +52,7 @@ When you open a video that has bookmarks, they show up for a moment on their own
 
 Hover over a bookmark and point at the **↓** in its corner. Choose **10S**, **30S** or **1M**. A clip of that length, starting at the bookmark, is saved to your **Downloads** folder; a progress bar shows how far along it is. It has sound and full video quality.
 
-A small note in the corner tells you when the clip is ready. Click the note to see the file in Finder.
+A small note at the top of the player tells you when the clip is ready. Click the note to see the file in Finder.
 
 Clips are named like this: `IINA Clip - The Matrix (1999) - 15m15s.mp4`. To find all your clips, search Finder for **iina clip**.
 
